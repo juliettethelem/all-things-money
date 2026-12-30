@@ -1,12 +1,16 @@
 // Import du modèle Excel. Le fichier est lu sur l'appareil, il n'est envoyé nulle part.
 import * as C from './calculs.js';
 const tag = (n, t) => [...n.getElementsByTagNameNS('*', t)], xml = t => new DOMParser().parseFromString(t, 'application/xml');
-export const lireXlsx = async tampon => {
+const ouvrirZip = tampon => {
   const o = new Uint8Array(tampon), v = new DataView(tampon), txt = new TextDecoder(); let fin = o.length - 22;
   while (fin >= 0 && v.getUint32(fin, true) !== 0x06054b50) fin--; if (fin < 0) throw Error('pas un fichier Excel');
   const F = {}; let p = v.getUint32(fin + 16, true);
   for (let i = v.getUint16(fin + 10, true); i > 0; i--) { const n = v.getUint16(p + 28, true); F[txt.decode(o.subarray(p + 46, p + 46 + n))] = { m: v.getUint16(p + 10, true), t: v.getUint32(p + 20, true), g: v.getUint32(p + 24, true), d: v.getUint32(p + 42, true) }; p += 46 + n + v.getUint16(p + 30, true) + v.getUint16(p + 32, true); }
   const lire = async nom => { const f = F[nom]; if (!f) return ''; if (f.g > 3e7) throw Error('fichier trop gros'); const d = f.d + 30 + v.getUint16(f.d + 26, true) + v.getUint16(f.d + 28, true), b = o.subarray(d, d + f.t); return f.m ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : txt.decode(b); };
+  return { noms: Object.keys(F), lire };
+};
+export const lireXlsx = async tampon => {
+  const { lire } = ouvrirZip(tampon);
   const cl = xml(await lire('xl/workbook.xml')), liens = Object.fromEntries(tag(xml(await lire('xl/_rels/workbook.xml.rels')), 'Relationship').map(r => [r.getAttribute('Id'), r.getAttribute('Target').replace(/^\/?(xl\/)?/, 'xl/')]));
   const S = tag(xml(await lire('xl/sharedStrings.xml') || '<a/>'), 'si').map(s => tag(s, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join('')), d1904 = /^(1|true)$/.test(tag(cl, 'workbookPr')[0]?.getAttribute('date1904') || '');
   const R = {};
@@ -51,8 +55,26 @@ export const analyser = (D, { R, d1904 }, auj = C.iso()) => {
   const avant = C.mois(D), proche = d => [...avant, ...M].find(m => Math.abs(new Date(m.de) - new Date(d)) < 12 * 864e5), pm = table(R['mois'], 'date');
   const premiere = E.reduce((a, e) => e.d < a ? e.d : a, '9999');
   if (pm) for (const { l, n } of pm.lignes) { const v = l[pm.col('date')]; if (!plein(v)) continue; const d = jour(v, d1904), rv = l[pm.col('rev')], a = plein(rv) ? mt(rv) : 0, cur = devise(l[pm.col('devise')]); if (!d || d > auj || d < '2024-03-02' || !Number.isFinite(a) || !cur) { err.push(`Mois, ligne ${n} : date, montant ou devise illisible`); continue; } if (proche(d)) { if (a) err.push(`Mois, ligne ${n} : ce mois existe déjà dans l’app, revenu non repris`); continue; } M.push({ id: 'm_x' + empreinte(d), de: d, rev: a, cur }); }
+  if (!E.length && !M.some(m => m.rev)) M.length = 0;
   // sans rien de plus ancien ni dépense, un mois vide ne sert à rien
   M.sort((a, b) => a.de < b.de ? -1 : 1); while (M.length && !M[0].rev && M[1] && M[1].de <= premiere) M.shift();
   let bord = [...avant, ...M].map(m => m.de).sort()[0]; if (E.length && bord) for (let k = 1, b0 = bord; bord > premiere && k < 60; k++) { bord = C.decaler(b0, -k); M.push({ id: 'm_x' + empreinte(bord), de: bord, rev: 0, cur: 'MUR' }); }
   return { E, M, err, deja, neuves: [...neuves.values()] };
+};
+
+/* Le tableau à remplir : le modèle, avec les catégories de l'app dans la liste déroulante */
+const TABLE = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+const crc = o => { let c = ~0; for (const x of o) c = TABLE[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };
+export const tableau = async (tampon, cats) => {
+  const { noms, lire } = ouvrirZip(tampon), cl = xml(await lire('xl/workbook.xml')), f = tag(cl, 'sheet').find(x => C.cle(x.getAttribute('name')) === 'categories'), id = [...f.attributes].find(a => a.localName === 'id' && a.name !== 'sheetId').value;
+  const page = tag(xml(await lire('xl/_rels/workbook.xml.rels')), 'Relationship').find(r => r.getAttribute('Id') === id).getAttribute('Target').replace(/^\/?(xl\/)?/, 'xl/'), net = t => t.replace(/[\x00-\x1f]/g, ' ').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+  const enc = new TextEncoder(), corps = [], index = []; let pos = 0;
+  for (const nom of noms) {
+    let t = await lire(nom); if (nom === page) t = t.replace(/<c r="A(\d+)"( s="\d+")?[^>]*?(?:\/>|>.*?<\/c>)/gs, (tout, r, s = '') => r < 2 ? tout : cats[r - 2] ? `<c r="A${r}"${s} t="inlineStr"><is><t>${net(cats[r - 2])}</t></is></c>` : `<c r="A${r}"${s}/>`);
+    const n = enc.encode(nom), d = enc.encode(t), e = new DataView(new ArrayBuffer(26)); e.setUint16(0, 20, true); e.setUint16(2, 2048, true); e.setUint16(8, 33, true); e.setUint32(10, crc(d), true); e.setUint32(14, d.length, true); e.setUint32(18, d.length, true); e.setUint16(22, n.length, true);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); new Uint8Array(c.buffer).set(new Uint8Array(e.buffer), 6); c.setUint32(42, pos, true);
+    corps.push(new Uint8Array([80, 75, 3, 4]), e, n, d); index.push(c, n); pos += 30 + n.length + d.length;
+  }
+  const taille = index.reduce((a, x) => a + x.byteLength, 0), z = new DataView(new ArrayBuffer(22)); z.setUint32(0, 0x06054b50, true); z.setUint16(8, noms.length, true); z.setUint16(10, noms.length, true); z.setUint32(12, taille, true); z.setUint32(16, pos, true);
+  return new Blob([...corps, ...index, z]);
 };

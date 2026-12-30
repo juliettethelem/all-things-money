@@ -2,7 +2,7 @@ import * as C from './calculs.js';
 import * as T from './taux.js';
 import * as N from './donnees.js';
 import * as Y from './synchro.js';
-import { lireXlsx, analyser } from './importer.js';
+import { lireXlsx, analyser, tableau } from './importer.js';
 import { ic, bocal } from './dessins.js';
 const { D } = N, $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -120,7 +120,7 @@ const V = {
     <div class="fin"><button class="wide" data-go="categories">Mes catégories</button><button class="wide" data-go="magasins">Mes magasins</button></div>
     <h2>Compte et synchro</h2><p id="syT">${etatSync()}</p>${Y.S ? `<p class="note">${esc(Y.S.e)}</p>` : ''}<div class="fin" style="margin-top:12px">${Y.S ? `${Y.etat.err === 'sortie' ? '<button class="solid wide" data-a="connecter">Me reconnecter</button>' : ''}<button class="wide" data-a="sortir">Me déconnecter</button>` : '<button class="solid wide" data-a="inscrire">Créer mon compte</button><button class="wide" data-a="connecter">J’ai déjà un compte</button>'}</div>
     <h2>Apparence</h2>${seg('theme', [['', 'Auto'], ['light', 'Jour'], ['dark', 'Nuit']], th, 'margin:0')}
-    <h2>Mes données</h2><div class="fin" style="margin:0"><button class="wide" data-a="importer">Importer mes dépenses depuis Excel</button><input id="xlsx" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>${C.liste(D, 'e').some(e => e.imp) ? '<button class="wide" data-a="desimporter">Retirer ce que j’ai importé</button>' : ''}<button class="wide" data-a="csv">Exporter pour Excel</button><button class="wide" data-a="copie">Faire une sauvegarde</button><button class="wide" data-a="restaurer">Restaurer une sauvegarde</button><input id="fichier" type="file" accept="application/json,.json" hidden></div>
+    <h2>Mes données</h2><div class="fin" style="margin:0"><button class="wide" data-a="tableau">Télécharger le tableau à remplir</button><button class="wide" data-a="importer">Importer mes dépenses depuis Excel</button><input id="xlsx" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>${C.liste(D, 'e').some(e => e.imp) ? '<button class="wide" data-a="desimporter">Retirer ce que j’ai importé</button>' : ''}<button class="wide" data-a="csv">Exporter pour Excel</button><button class="wide" data-a="copie">Faire une sauvegarde</button><button class="wide" data-a="restaurer">Restaurer une sauvegarde</button><input id="fichier" type="file" accept="application/json,.json" hidden></div>
     <p class="note" style="margin-top:20px">Taux de change du ${jour(R().d)}, mis à jour chaque jour.</p>`; }
 };
 const sansDev = t => t.replace(/\u00a0[A-Z]+$/, '');
@@ -320,6 +320,7 @@ const actions = {
   apres: () => sur('Préparer le mois prochain ?', 'Le budget et les revenus de ce mois sont repris, tu peux les ajuster dès maintenant. Le mois commencera quand tu toucheras « J’ai reçu ma paie ».', 'Préparer', () => { const m = M().at(-1), [id, l] = copier(m, { de: C.decaler(m.de, 1), prevu: true }, base(), T.nets(R())); N.poserTout(l); vm = id; dessiner(); scrollTo(0, 0); }),
   paie() { const l = C.revenusDe(D, C.moisPrevu(D) || M().at(-1)); ouvrir('paie', { d: C.iso(), l, ok: new Set(l.slice(0, 1).map(i => i.id)) }); },
   rev() { const m = moisVu(), a = C.comptePour(D, base()); ouvrir('rev', { n: '', amt: '', cur: base(), acc: a?.id, rc: !C.revenusDe(D, m).length, cr: m.de > a?.d }); },
+  async tableau() { try { const r = await fetch('donnees/modele.xlsx'); if (!r.ok) throw r; await fichier('mes-depenses-2026.xlsx', await tableau(await r.arrayBuffer(), C.categories(D).filter(c => !c.pro).map(c => c.n)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); } catch (e) { console.warn(e); toast('Le tableau n’a pas pu être préparé. Réessaie avec Internet.'); } },
   importer: () => $('xlsx').click(),
   desimporter() { const l = Object.entries(D).filter(([k, o]) => o.imp && !(k[0] === 'm' && Object.keys(o.plan).length)).map(([k]) => k); sur('Retirer ce que tu as importé ?', `${l.filter(k => k[0] === 'e').length} dépenses, avec leurs mois et revenus, seront supprimées. Ce que tu as saisi ou corrigé à la main reste.`, 'Retirer', () => { N.poserTout(l.map(k => [k, null])); vm = sv = null; dessiner(); toast('Import retiré'); }); },
   plusMvt() { F.n = (F.n || 40) + 100; montrer(); }, revs: () => ouvrir('revs', {}), daily: () => ouvrir('daily', { acc: C.compteDaily(D).id }),
