@@ -93,21 +93,23 @@ export const moyennes = (D, m, n = 3) => {
   return o;
 };
 
-// Solde d'un compte : solde de départ au jour a.d, puis tout ce qui a bougé depuis
-export const solde = (D, id) => {
-  const a = D[id]; let t = a.start;
-  const c = (x, r = x.r) => conv(x.amt, x.cur, a.cur, r);
+// Tout ce qui a changé un compte depuis son solde de départ : v = montant signé, dans la devise du compte
+export const mouvements = (D, id) => {
+  const a = D[id], l = [], c = x => conv(x.amt, x.cur, a.cur, x.r);
   for (const [k, x] of Object.entries(D)) {
-    if (k[0] === 'i' && x.acc === id && !x.hs && !x.att && !D[x.m]?.prevu) t += c(x);
-    else if (k[0] === 'e' && x.acc === id && x.by === 'moi' && x.d >= a.d) t -= x.deb ?? c(x);
-    else if (k[0] === 'v' && !x.hs && x.d >= a.d) { if (x.de === id) t -= x.out; if (x.vers === id) t += x.in; }
-    else if (k[0] === 's' && x.acc === id) t += c(x) * (x.dir === 'in' ? 1 : -1);
+    if (k[0] === 'i' && x.acc === id && !x.hs && !x.att && !D[x.m]?.prevu) l.push({ id: k, d: D[x.m]?.de || a.d, v: c(x) });
+    else if (k[0] === 'e' && x.acc === id && x.by === 'moi' && x.d >= a.d) l.push({ id: k, d: x.d, v: -(x.deb ?? c(x)) });
+    else if (k[0] === 'v' && !x.hs && x.d >= a.d) { if (x.de === id) l.push({ id: k, d: x.d, v: -x.out }); if (x.vers === id) l.push({ id: k, d: x.d, v: x.in }); }
+    else if (k[0] === 's' && x.acc === id) l.push({ id: k, d: x.d, v: c(x) * (x.dir === 'in' ? 1 : -1) });
   }
-  return t;
+  return l;
 };
+export const solde = (D, id) => D[id].start + somme(mouvements(D, id).map(x => x.v));
 
 // Compte du quotidien : celui choisi, sinon celui dont le nom le dit, sinon le premier qui n'est pas de l'épargne
 export const compteDaily = D => { const A = comptes(D), n = A.filter(a => !a.ep); return A.find(a => a.id === D.r_0?.daily) || n.find(a => /daily|quotidien|courant/.test(cle(a.n))) || n[0] || A[0]; };
+// Compte proposé d'office pour une devise : celui du quotidien d'abord, l'épargne en dernier
+export const comptePour = (D, cur) => { const j = compteDaily(D), A = [j, ...comptes(D).filter(a => !a.ep), ...comptes(D)].filter(Boolean); return A.find(a => a.cur === cur && !(a.ep && a.id !== j.id)) || j; };
 // Ce qui est sorti d'un compte pendant un mois, dans la devise du compte
 export const sorties = (D, id, m, M = mois(D)) => { const a = D[id], ici = x => x.d >= a.d && moisDe(M, x.d)?.id === m.id;
   return somme(liste(D, 'e').filter(e => e.acc === id && e.by === 'moi' && ici(e)).map(e => e.deb ?? conv(e.amt, e.cur, a.cur, e.r))) + somme(liste(D, 'v').filter(v => v.de === id && !v.hs && ici(v)).map(v => v.out)); };
