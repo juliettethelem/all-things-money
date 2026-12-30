@@ -1,0 +1,21 @@
+// Import du modèle Excel, enregistré par openpyxl puis par LibreOffice : node tests/import.cjs
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert/strict');
+const racine = path.join(__dirname, '..'), T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+const srv = http.createServer((q, r) => fs.readFile(path.join(racine, q.url.split(/[?#]/)[0].replace(/\/$/, '/index.html')), (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': T[path.extname(q.url.split(/[?#]/)[0]) || '.html'] || 'text/plain' }); r.end(d); }));
+(async () => {
+  await new Promise(f => srv.listen(0, f)); const b = await chromium.launch(), err = [];
+  await Promise.all(['modele-rempli', 'modele-libreoffice'].map(async nom => {
+    const c = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' }), p = await c.newPage(); p.setDefaultTimeout(6000); p.on('pageerror', e => err.push(e.message)); await p.clock.setFixedTime(new Date('2026-12-30T10:00:00'));
+    await c.route(/^https:/, r => { const j = r.request().url().match(/api@([^/]+)/)?.[1]; return j ? r.fulfill({ json: { date: j === 'latest' ? '2026-12-30' : j, eur: { mur: 50, kes: 140, usd: 1 } }, headers: { 'access-control-allow-origin': '*' } }) : r.abort(); });
+    const D = () => p.evaluate(() => JSON.parse(localStorage['atm-donnees'])), ok = () => p.click('#df button.solid'), t = s => p.locator(s).first().innerText().then(x => x.replace(/[\u202f\u00a0]/g, ' ').replace(/\n+/g, ' ')), fichier = f => p.setInputFiles('#xlsx', f), photo = k => process.env.CAPTURES && nom === 'modele-rempli' && p.screenshot({ path: path.join(process.env.CAPTURES, k + '.png') });
+    await p.goto(`http://localhost:${srv.address().port}/`); await p.click('[data-a=sans]'); await p.click('[data-a=cpt]'); await p.fill('#d-n', 'Daily'); await p.fill('#d-amt', '1000'); await ok(); await p.fill('#paie1', '2026-12-28'); await p.click('[data-a=premier]'); await p.fill('#p-c_courses', '500'); await p.click('.fin [data-go=mois]');
+    const avant = await D(); await p.click('[data-go=reglages]'); await fichier({ name: 'x.xlsx', mimeType: 'x', buffer: Buffer.from('rien') }); await p.waitForSelector('text=Je ne reconnais pas ce fichier');
+    await fichier(path.join(__dirname, 'exemples', nom + '.xlsx')); await p.waitForSelector('text=Mois ajoutés'); const vu = await t('#dlg'); assert.match(vu, /Dépenses 17 3 janv\. au 5 déc\./); assert.match(vu, /Total en MUR 303 601,50 MUR/); assert.match(vu, /Total en KES 2 300 KES/); assert.match(vu, /Mois ajoutés 12/); assert.match(vu, /Coiffeur/); await p.click('summary'); assert.match(await t('#impE'), /ligne 7 : montant illisible Dépenses, ligne 8 : date illisible Dépenses, ligne 9 : remboursé/); await photo('e-import');
+    await ok(); await p.waitForSelector('text=17 dépenses importées'); const d = await D(), E = Object.values(d).filter(x => x.by), M = Object.values(d).filter(x => x.plan);
+    assert.equal(E.length, 17); assert.equal(M.length, 13); assert.deepEqual([...new Set(E.map(e => e.shop).filter(Boolean))].sort(), ['Mall', 'Plage', 'Supermarché']); assert.equal(E.find(e => e.cur === 'KES').d, '2026-03-02'); assert.equal(E.find(e => e.cur === 'KES').r.d, '2026-03-02'); assert.equal(E.find(e => e.d === '2026-04-15').amt, 1200.5);
+    await photo('f-stats'); await p.click('nav [data-go=comptes]'); assert.match(await t('[data-cpt]'), /1 000 MUR/); await p.click('nav [data-go=mois]'); await p.click('.navm button >> nth=0'); await photo('g-mois'); assert.match(await t('.rond'), /Dépensé/);
+    // réimporter n'ajoute rien, puis tout retirer
+    await p.click('[data-go=reglages]'); await fichier(path.join(__dirname, 'exemples', nom + '.xlsx')); await p.waitForSelector('text=déjà dans l’app'); assert.match(await t('#dlg'), /Dépenses 0/); await p.click('[data-fermer]'); await p.click('[data-a=desimporter]'); await ok(); await p.waitForTimeout(100); const z = await D(); for (const k in z) if (z[k].n === 'Coiffeur') delete z[k]; assert.deepEqual(z, avant); await c.close();
+  }));
+  assert.deepEqual(err, []); console.log('import ok'); await b.close(); srv.close();
+})().catch(e => { console.error(e); process.exit(1); });

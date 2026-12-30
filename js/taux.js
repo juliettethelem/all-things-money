@@ -6,7 +6,7 @@ try { T = JSON.parse(localStorage.getItem(CLE)) || {}; } catch {}
 const sources = j => [`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${j}/v1/currencies/eur.min.json`, `https://${j}.currency-api.pages.dev/v1/currencies/eur.min.json`];
 const lire = o => { const e = o?.eur, r = { MUR: e?.mur, KES: e?.kes, USD: e?.usd }; if (!Object.values(r).every(v => Number.isFinite(v) && v > 0)) throw Error('taux illisibles'); return { ...r, d: /^\d{4}-\d\d-\d\d$/.test(o.date) ? o.date : iso() }; };
 const chercher = async j => { let err; for (const u of sources(j)) try { const q = await fetch(u, { signal: AbortSignal.timeout(8000) }); if (!q.ok) throw Error('HTTP ' + q.status); return lire(await q.json()); } catch (e) { err = e; } throw err; };
-const garder = () => { const k = Object.keys(T).sort(); for (const j of k.slice(0, -120)) delete T[j]; try { localStorage.setItem(CLE, JSON.stringify(T)); } catch {} };
+const garder = () => { const k = Object.keys(T).sort(); for (const j of k.slice(0, -800)) delete T[j]; try { localStorage.setItem(CLE, JSON.stringify(T)); } catch {} };
 export const nets = r => ({ MUR: r.MUR, KES: r.KES, USD: r.USD, d: r.d });
 
 // Derniers taux connus, tout de suite, même hors connexion
