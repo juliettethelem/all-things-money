@@ -106,6 +106,12 @@ export const solde = (D, id) => {
   return t;
 };
 
+// Compte du quotidien : celui choisi, sinon celui dont le nom le dit, sinon le premier qui n'est pas de l'épargne
+export const compteDaily = D => { const A = comptes(D), n = A.filter(a => !a.ep); return A.find(a => a.id === D.r_0?.daily) || n.find(a => /daily|quotidien|courant/.test(cle(a.n))) || n[0] || A[0]; };
+// Ce qui est sorti d'un compte pendant un mois, dans la devise du compte
+export const sorties = (D, id, m, M = mois(D)) => { const a = D[id], ici = x => x.d >= a.d && moisDe(M, x.d)?.id === m.id;
+  return somme(liste(D, 'e').filter(e => e.acc === id && e.by === 'moi' && ici(e)).map(e => e.deb ?? conv(e.amt, e.cur, a.cur, e.r))) + somme(liste(D, 'v').filter(v => v.de === id && !v.hs && ici(v)).map(v => v.out)); };
+
 /* Qui doit quoi : une ligne par groupe et personne, avec un solde par devise.
    Positif = on me doit. Garder chaque devise évite qu'une dette remboursée réapparaisse quand les taux bougent. */
 export const TRAVAIL = 'Travail';
