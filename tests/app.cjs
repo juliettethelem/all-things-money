@@ -39,6 +39,7 @@ const SORTIE = process.env.CAPTURES;
   // logement : regroupé, chaque facture à l'intérieur ; puis un remboursement négatif
   await p.click('[data-fam=c_appart]'); await p.click('#dlg [data-cat=c_loyer]'); await p.click('[data-depc]'); assert.equal(await p.inputValue('#d-amt'), '28000'); await p.fill('#d-shop', ''); await ok(); assert.match(await t('[data-fam=c_appart]'), /28 000 MUR \/ 28 000 MUR/);
   await p.click('[data-a=dep]'); await p.fill('#d-amt', '28000'); await p.click('[data-signe]'); assert.equal(await p.inputValue('#d-amt'), '-28000'); await p.selectOption('#d-cat', 'c_loyer'); await photo('3b-negatif'); await ok(); assert.match(await t('[data-fam=c_appart]'), /0 MUR \/ 28 000 MUR/);
+  { const n = x => +x.replace(/\D/g, ''), r = await t('.rond'), [, reste, bud] = r.match(/dépenser ([\d ]+) MUR sur ([\d ]+)/), w = await p.locator('.rond').evaluate(e => parseFloat(e.style.getPropertyValue('--w'))); assert.ok(Math.abs(n(bud) - n(reste) - n(await t('.dep'))) <= 1); assert.ok(Math.abs(w - n(reste) / n(bud) * 100) < .1); }
   await photo('4-mois'); await va('partage'); await photo('5-partage'); assert.match(await t('.tri'), /On me doit 573 MUR Je dois 167 MUR/);
   await p.click('[data-dette$="|Léa"]'); assert.equal(await p.inputValue('#d-amt'), '166,67'); await ok(); assert.match(await t('[data-dette$="|Léa"]'), /à jour/);
   await p.click('[data-dette="pro|Travail"]'); await p.fill('#d-amt', '200'); await ok(); assert.match(await t('[data-dette="pro|Travail"]'), /300 MUR/);
