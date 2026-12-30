@@ -30,8 +30,13 @@ export const familleDe = (D, id) => { const p = D[D[id]?.p]; return p?.f && !p.o
 export const categories = (D, tout) => liste(D, 'c').filter(c => !c.f && (tout || !c.off)).sort((a, b) => a.o - b.o || a.n.localeCompare(b.n));
 export const comptes = (D, tout) => liste(D, 'a').filter(a => tout || !a.off).sort((a, b) => a.o - b.o);
 export const groupes = (D, tout) => liste(D, 'g').filter(g => tout || !g.off).sort((a, b) => a.o - b.o);
-export const mois = D => liste(D, 'm').sort((a, b) => a.de < b.de ? -1 : a.de > b.de ? 1 : a.id < b.id ? -1 : 1);
+// Mois commencés, dans l'ordre. Un mois « prevu » est préparé à l'avance : il ne commence qu'à la paie.
+export const moisPrevu = D => liste(D, 'm').filter(m => m.prevu).sort((a, b) => a.id < b.id ? -1 : 1)[0];
+export const mois = D => liste(D, 'm').filter(m => !m.prevu).sort((a, b) => a.de < b.de ? -1 : a.de > b.de ? 1 : a.id < b.id ? -1 : 1);
 
+// Même jour, n mois plus tard ou plus tôt (le 31 devient le dernier jour du mois)
+export const decaler = (jour, n) => { const [y, m, d] = jour.split('-').map(Number), fin = new Date(y, m + n, 0).getDate(); return iso(new Date(y, m - 1 + n, Math.min(d, fin))); };
+export const veille = jour => { const [y, m, d] = jour.split('-').map(Number); return iso(new Date(y, m - 1, d - 1)); };
 // Un mois va d'une paie à la veille de la suivante. Une dépense d'avant le premier mois compte dans le premier.
 export const moisDe = (M, date) => { let r = M[0]; for (const m of M) if (m.de <= date) r = m; return r; };
 
@@ -78,7 +83,7 @@ export const bilan = (D, m, vers = m.cur, M) => {
 
 // Moyenne dépensée par catégorie sur les « n » mois d'avant m
 export const moyennes = (D, m, n = 3) => {
-  const M = mois(D), avant = M.slice(0, M.findIndex(x => x.id === m.id)).slice(-n), o = {};
+  const M = mois(D), k = M.findIndex(x => x.id === m.id), avant = (k < 0 ? M : M.slice(0, k)).slice(-n), o = {};
   for (const x of avant) for (const [c, v] of Object.entries(bilan(D, x, m.cur, M).cats)) o[c] = (o[c] || 0) + v / avant.length;
   return o;
 };
@@ -88,7 +93,7 @@ export const solde = (D, id) => {
   const a = D[id]; let t = a.start;
   const c = (x, r = x.r) => conv(x.amt, x.cur, a.cur, r);
   for (const [k, x] of Object.entries(D)) {
-    if (k[0] === 'i' && x.acc === id && !x.hs) t += c(x);
+    if (k[0] === 'i' && x.acc === id && !x.hs && !D[x.m]?.prevu) t += c(x);
     else if (k[0] === 'e' && x.acc === id && x.by === 'moi' && x.d >= a.d) t -= x.deb ?? c(x);
     else if (k[0] === 'v') { if (x.de === id) t -= x.out; if (x.vers === id) t += x.in; }
     else if (k[0] === 's' && x.acc === id) t += c(x) * (x.dir === 'in' ? 1 : -1);
