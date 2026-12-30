@@ -19,7 +19,15 @@ export const vider = () => { for (const k in D) delete D[k]; try { localStorage.
 
 export const CATEGORIES = [['loyer', 'Loyer', 1], ['elec', 'Électricité', 1], ['net', 'Internet', 1], ['tel', 'Téléphone', 1], ['abo', 'Abonnements', 1], ['bank', 'Frais bancaires', 1], ['courses', 'Courses'], ['resto', 'Restaurants'], ['clope', 'Cigarettes'], ['shop', 'Shopping'], ['cado', 'Cadeaux'], ['soin', 'Soins perso'], ['lois', 'Loisirs'], ['sport', 'Sport'], ['ess', 'Essence'], ['auto', 'Frais voiture'], ['trans', 'Transports'], ['doc', 'Médecin'], ['pharma', 'Pharmacie'], ['chg', 'Frais de change'], ['pro', 'Remboursé par le travail', 0, 1]];
 export const SUGGESTIONS = ['Eau', 'Assurances', 'Voyages', 'Visa et permis', 'Maison', 'Imprévus', 'Impôts'];
-export const catsDeDepart = () => CATEGORIES.map(([k, n, fix, pro], o) => ['c_' + k, { n, fix: !!fix, pro: !!pro, o }]);
+const LOGEMENT = ['c_loyer', 'c_elec', 'c_net'], FAMILLE = ['c_appart', { n: 'Appart', f: true, o: -1 }];
+export const VERSION = 2;
+export const catsDeDepart = () => [FAMILLE, ...CATEGORIES.map(([k, n, fix, pro], o) => ['c_' + k, { n, fix: !!fix, pro: !!pro, o, ...(LOGEMENT.includes('c_' + k) && { p: 'c_appart' }) }])];
+// Données d'avant les regroupements : le logement passe dans « Appart ». Fait une seule fois.
+export const mettreAJour = () => {
+  if (!D.r_0 || D.r_0.v >= VERSION) return false;
+  const l = Object.keys(D).filter(k => k[0] === 'c' && !D[k].off && !D[k].f && !D[k].p && (LOGEMENT.includes(k) || /^eau$/i.test(D[k].n)));
+  poserTout([['r_0', { ...D.r_0, v: VERSION }], ...(l.length && !D.c_appart ? [FAMILLE] : []), ...l.map(k => [k, { ...D[k], p: 'c_appart' }])]); return true;
+};
 
 // Une copie importée ou reçue ne doit contenir que des formes connues
 const txt = (v, n = 80) => typeof v === 'string' && v.length <= n, num = v => typeof v === 'number' && Number.isFinite(v), dev = v => DEVISES.includes(v), jour = v => /^\d{4}-\d\d-\d\d$/.test(v);

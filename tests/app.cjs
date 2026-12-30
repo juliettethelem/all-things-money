@@ -35,20 +35,27 @@ const SORTIE = process.env.CAPTURES;
   await p.click('[data-a=dep]'); await p.fill('#d-amt', '90'); await p.check('#d-sh'); await p.click('[data-mode=ex]'); await p.fill('#s-0', '50'); await ok(); assert.match(await t('#er'), /50 MUR au lieu de 90/); await p.fill('#s-2', '40'); await ok();
   // avance pour le travail
   await p.click('[data-a=dep]'); await p.fill('#d-amt', '500'); await p.selectOption('#d-cat', 'c_pro'); assert.equal(await p.locator('#d-sh').count(), 0); await ok();
+  assert.doesNotMatch(await t('#app'), /probable/);
+  // logement : regroupé, chaque facture à l'intérieur ; puis un remboursement négatif
+  await p.click('[data-fam=c_appart]'); await p.click('#dlg [data-cat=c_loyer]'); await p.click('[data-depc]'); assert.equal(await p.inputValue('#d-amt'), '28000'); await p.fill('#d-shop', ''); await ok(); assert.match(await t('[data-fam=c_appart]'), /28 000 MUR \/ 28 000 MUR/);
+  await p.click('[data-a=dep]'); await p.fill('#d-amt', '28000'); await p.click('[data-signe]'); assert.equal(await p.inputValue('#d-amt'), '-28000'); await p.selectOption('#d-cat', 'c_loyer'); await photo('3b-negatif'); await ok(); assert.match(await t('[data-fam=c_appart]'), /0 MUR \/ 28 000 MUR/);
   await photo('4-mois'); await va('partage'); await photo('5-partage'); assert.match(await t('.tri'), /On me doit 573 MUR Je dois 167 MUR/);
   await p.click('[data-dette$="|Léa"]'); assert.equal(await p.inputValue('#d-amt'), '166,67'); await ok(); assert.match(await t('[data-dette$="|Léa"]'), /à jour/);
   await p.click('[data-dette="pro|Travail"]'); await p.fill('#d-amt', '200'); await ok(); assert.match(await t('[data-dette="pro|Travail"]'), /300 MUR/);
   // comptes : 100000 -1450.5 -800 -100 -90 -500 -166.67 +200
-  await va('comptes'); assert.match(await t('[data-cpt]'), /97 092,83 MUR/); await photo('6-comptes');
+  await va('comptes'); assert.match(await t('[data-cpt]'), /97 092,83 MUR/); await p.click('[data-dvc=EUR]'); assert.match(await t('.big'), /EUR/); assert.match(await t('#app'), /1 MUR 0,02 EUR/); await photo('6-comptes'); await va('mois'); assert.match(await t('.tri'), /MUR/); await va('comptes'); assert.match(await t('.big'), /EUR/); await p.click('[data-dvc=MUR]');
   await p.click('[data-a=vir]'); await p.fill('#d-amt', '1000'); await p.selectOption('#d-vers', { label: 'M-Pesa (KES)' }); await ok(); assert.match(await t('.card'), /96 092,83 MUR.*12 800 KES/);
   await p.click('[data-cpt] >> nth=0'); await p.fill('#d-amt', '90000'); await ok(); assert.match(await t('[data-cpt]'), /90 000 MUR/);
   // stats par magasin puis liste filtrée
   await va('stats'); await p.click('[data-par=shop]'); await photo('7-stats'); await p.click('[data-fshop="Supermarché"]'); assert.match(await t('#res'), /2 dépenses/); await p.fill('#cherche', 'paulo'); assert.match(await t('#res'), /0 dépense/); await p.goBack(); assert.equal(await t('.tt'), 'Mes stats');
+  await va('stats'); await p.click('[data-par=cat]');
   // suppression annulable
-  await va('mois'); await p.click('[data-exp] >> nth=0'); await p.click('[data-sup]'); await p.click('[data-a=annuler]'); assert.equal(Object.values(await D()).filter(x => x.by).length, 7);
+  await va('mois'); await p.click('[data-exp] >> nth=0'); await p.click('[data-sup]'); await p.click('[data-a=annuler]'); assert.equal(Object.values(await D()).filter(x => x.by).length, 9);
   // renommer un magasin en un autre les réunit ; catégories
   await p.click('[data-go=reglages]'); await photo('8-reglages'); await p.click('[data-go=magasins]'); await p.fill('[data-mg="Chez Paulo"]', 'supermarché'); await p.locator('.tt').click(); await p.waitForTimeout(50); assert.equal(await p.locator('[data-mg]').count(), 1);
   await p.goBack(); await p.click('[data-go=categories]'); await p.click('[data-sug=Voyages]'); await p.click('[data-cx=c_sport]'); await p.waitForTimeout(50); d = await D(); assert.ok(!d.c_sport && Object.values(d).some(x => x.n === 'Voyages'));
+  await photo('9-categories'); await p.fill('#n-c_appart', 'Mon appart'); await p.selectOption('#r-c_tel', 'c_appart'); await p.fill('#fNew', 'Voiture'); await p.press('#fNew', 'Enter'); await p.waitForTimeout(50); d = await D(); assert.deepEqual([d.c_appart.n, d.c_tel.p, Object.values(d).filter(x => x.f).length], ['Mon appart', 'c_appart', 2]);
+  await p.click('[data-fx=c_appart]'); assert.equal((await D()).c_loyer.p, undefined); await p.click('[data-a=annuler]'); assert.equal((await D()).c_loyer.p, 'c_appart');
   // sauvegarde, puis nouvelle paie en KES
   await p.goBack(); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-a=copie]')]); const copie = await dl.path(), avant = await D();
   await p.selectOption('#base', 'KES'); await p.clock.setFixedTime(new Date('2027-01-25T10:00:00')); await va('mois'); await p.click('[data-a=paie]'); await p.fill('#d-d', '2026-12-24'); await ok(); assert.match(await t('#er'), /après ta dernière paie/); await p.fill('#d-d', '2027-01-24'); await ok(); await p.waitForTimeout(100);
@@ -58,6 +65,8 @@ const SORTIE = process.env.CAPTURES;
   await p.click('.navm button >> nth=1'); await p.click('.two [data-go=preparer]'); await p.click('[data-a=annulerMois]'); await ok(); await p.waitForTimeout(100); assert.equal(Object.keys(await D()).filter(k => k[0] === 'm').length, 1);
   // restauration et rechargement
   await p.click('[data-go=reglages]'); await p.setInputFiles('#fichier', copie); await p.click('#df button.solid'); await p.waitForTimeout(100); assert.deepEqual(await D(), avant); await p.reload(); assert.match(await t('.logo'), /MONEY/);
+  // données de la première version : le logement se range tout seul, une seule fois
+  await p.evaluate(() => { const d = JSON.parse(localStorage['atm-donnees']); delete d.r_0.v; for (const k in d) if (d[k].f) delete d[k]; else if (k[0] === 'c') delete d[k].p; localStorage['atm-donnees'] = JSON.stringify(d); }); await p.reload(); await p.waitForTimeout(100); d = await D(); assert.deepEqual([d.c_appart.n, d.c_loyer.p, d.c_elec.p, d.c_courses.p, d.r_0.v], ['Appart', 'c_appart', 'c_appart', undefined, 2]);
   // un nom piégé reste du texte
   await p.click('[data-a=dep]'); await p.fill('#d-amt', '1'); await p.fill('#d-shop', '<img src=x onerror=alert(1)>'); await ok(); assert.equal(await p.locator('#app img').count(), 0);
   for (const w of [340, 390, 1000]) { await p.setViewportSize({ width: w, height: 800 }); for (const v of ['mois', 'partage', 'comptes', 'stats']) { await va(v); await large(v + w); } await va('mois'); await p.click('.two [data-go=preparer]'); await large('preparer' + w); }

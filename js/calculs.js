@@ -9,7 +9,7 @@ export const conv = (montant, de, vers, r) => de === vers ? montant : montant / 
 export const decimales = c => c === 'EUR' || c === 'USD' ? 2 : 0;
 export const arrondi = (a, c) => { const k = 10 ** decimales(c); return Math.round((a + Number.EPSILON * Math.sign(a)) * k) / k || 0; };
 export const nombre = s => {
-  let t = String(s ?? '').replace(/[\s\u202f\u00a0]/g, '');
+  let t = String(s ?? '').replace(/[\s\u202f\u00a0]/g, '').replace(/^[−–]/, '-');
   // « 1,234.50 » ou « 1.234,50 » : le dernier signe est la décimale
   const v = t.lastIndexOf(','), p = t.lastIndexOf('.');
   if (v >= 0 && p >= 0) t = v > p ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
@@ -24,7 +24,10 @@ export const iso = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth
 /* Les données sont une table plate { identifiant: objet }. La première lettre donne le type :
    r_ réglages, c_ catégorie, a_ compte, g_ groupe, m_ mois, i_ revenu, e_ dépense, v_ virement, s_ remboursement */
 export const liste = (D, type) => Object.entries(D).filter(([k]) => k[0] === type && k[1] === '_').map(([id, o]) => ({ ...o, id }));
-export const categories = (D, tout) => liste(D, 'c').filter(c => tout || !c.off).sort((a, b) => a.o - b.o || a.n.localeCompare(b.n));
+// Une famille (f) regroupe des catégories (p = sa famille). Les dépenses vont toujours dans une catégorie, jamais dans la famille.
+export const familles = D => liste(D, 'c').filter(c => c.f && !c.off).sort((a, b) => a.o - b.o || a.n.localeCompare(b.n));
+export const familleDe = (D, id) => { const p = D[D[id]?.p]; return p?.f && !p.off ? D[id].p : ''; };
+export const categories = (D, tout) => liste(D, 'c').filter(c => !c.f && (tout || !c.off)).sort((a, b) => a.o - b.o || a.n.localeCompare(b.n));
 export const comptes = (D, tout) => liste(D, 'a').filter(a => tout || !a.off).sort((a, b) => a.o - b.o);
 export const groupes = (D, tout) => liste(D, 'g').filter(g => tout || !g.off).sort((a, b) => a.o - b.o);
 export const mois = D => liste(D, 'm').sort((a, b) => a.de < b.de ? -1 : a.de > b.de ? 1 : a.id < b.id ? -1 : 1);
@@ -37,6 +40,8 @@ export const maPart = (e, D) => D[e.cat]?.pro ? 0 : e.parts ? e.parts.moi || 0 :
 
 // Partage : mode 'eq' (égal), 'pt' (parts), 'ex' (montants). Le reste des arrondis va à la première personne concernée.
 export const partager = (total, cur, qui, mode, val = {}) => {
+  // montant négatif (remboursement, avoir) : même partage, signe inversé
+  if (total < 0) return Object.fromEntries(Object.entries(partager(-total, cur, qui, mode, val)).map(([p, v]) => [p, -v || 0]));
   const o = {};
   if (mode === 'ex') { for (const p of qui) o[p] = val[p] || 0; return o; }
   const poids = qui.map(p => mode === 'eq' ? (val[p] === 0 ? 0 : 1) : val[p] ?? 1), n = somme(poids);
@@ -68,8 +73,7 @@ export const bilan = (D, m, vers = m.cur, M) => {
   const plan = {};
   for (const [c, v] of Object.entries(m.plan || {})) if (v && D[c] && !D[c].pro && (!D[c].off || cats[c])) plan[c] = k(v);
   const revenus = somme(revenusDe(D, m).map(i => conv(i.amt, i.cur, vers, i.r))), prevu = somme(Object.values(plan)), depense = somme(Object.values(cats));
-  const probable = revenus - somme([...new Set([...Object.keys(plan), ...Object.keys(cats)])].map(c => Math.max(plan[c] || 0, cats[c] || 0)));
-  return { revenus, prevu, depense, reste: prevu - depense, epargne: revenus - prevu, probable, plan, cats, shops, devs, sansMagasin, avance };
+  return { revenus, prevu, depense, reste: prevu - depense, epargne: revenus - prevu, plan, cats, shops, devs, sansMagasin, avance };
 };
 
 // Moyenne dépensée par catégorie sur les « n » mois d'avant m
@@ -125,7 +129,7 @@ export const derniereDe = derniere;
 export const csv = D => {
   const q = v => { let s = String(v ?? ''); if (/^[=+\-@\t]/.test(s) && !/^-?[\d,]+$/.test(s)) s = "'" + s; return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const n = v => String(Math.round(v * 100) / 100).replace('.', ',');
-  const L = [['Date', 'Magasin', 'Note', 'Catégorie', 'Montant', 'Devise', 'Ma part', 'Montant en EUR', 'Compte', 'Payé par', 'Groupe']];
-  for (const e of liste(D, 'e').sort((a, b) => a.d < b.d ? -1 : 1)) L.push([e.d, e.shop, e.n, D[e.cat]?.n, n(e.amt), e.cur, n(maPart(e, D)), n(conv(e.amt, e.cur, 'EUR', e.r)), e.by === 'moi' ? D[e.acc]?.n : '', e.by === 'moi' ? 'Moi' : e.by, D[e.grp]?.n]);
+  const L = [['Date', 'Magasin', 'Note', 'Catégorie', 'Regroupement', 'Montant', 'Devise', 'Ma part', 'Montant en EUR', 'Compte', 'Payé par', 'Groupe']];
+  for (const e of liste(D, 'e').sort((a, b) => a.d < b.d ? -1 : 1)) L.push([e.d, e.shop, e.n, D[e.cat]?.n, D[familleDe(D, e.cat)]?.n, n(e.amt), e.cur, n(maPart(e, D)), n(conv(e.amt, e.cur, 'EUR', e.r)), e.by === 'moi' ? D[e.acc]?.n : '', e.by === 'moi' ? 'Moi' : e.by, D[e.grp]?.n]);
   return '\ufeff' + L.map(l => l.map(q).join(';')).join('\r\n');
 };
