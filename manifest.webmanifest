@@ -1,0 +1,16 @@
+{
+ "name": "All Things Money",
+ "short_name": "All Things Money",
+ "id": "./",
+ "lang": "fr",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#f3f5f2",
+ "theme_color": "#f3f5f2",
+ "icons": [
+  { "src": "icones/bocal-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+  { "src": "icones/bocal-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+  { "src": "icones/bocal-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+ ]
+}

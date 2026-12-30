@@ -1,0 +1,131 @@
+// Calculs purs : aucune lecture de l'écran ni du stockage, tout est testable avec « node --test ».
+export const DEVISES = ['MUR', 'KES', 'EUR', 'USD'];
+
+// Taux : { MUR, KES, USD } = combien vaut 1 EUR
+export const TAUX_SECOURS = { MUR: 50.728, KES: 138.174, USD: 1.0627, d: '2026-12-30' };
+export const taux = (r, c) => c === 'EUR' ? 1 : r[c];
+export const conv = (montant, de, vers, r) => de === vers ? montant : montant / taux(r, de) * taux(r, vers);
+
+export const decimales = c => c === 'EUR' || c === 'USD' ? 2 : 0;
+export const arrondi = (a, c) => { const k = 10 ** decimales(c); return Math.round((a + Number.EPSILON * Math.sign(a)) * k) / k || 0; };
+export const nombre = s => {
+  let t = String(s ?? '').replace(/[\s\u202f\u00a0]/g, '');
+  // « 1,234.50 » ou « 1.234,50 » : le dernier signe est la décimale
+  const v = t.lastIndexOf(','), p = t.lastIndexOf('.');
+  if (v >= 0 && p >= 0) t = v > p ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+  else t = t.replace(',', '.');
+  return /^-?(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : NaN;
+};
+export const somme = l => l.reduce((a, x) => a + x, 0);
+export const cle = t => String(t ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+
+export const iso = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+
+/* Les données sont une table plate { identifiant: objet }. La première lettre donne le type :
+   r_ réglages, c_ catégorie, a_ compte, g_ groupe, m_ mois, i_ revenu, e_ dépense, v_ virement, s_ remboursement */
+export const liste = (D, type) => Object.entries(D).filter(([k]) => k[0] === type && k[1] === '_').map(([id, o]) => ({ ...o, id }));
+export const categories = (D, tout) => liste(D, 'c').filter(c => tout || !c.off).sort((a, b) => a.o - b.o || a.n.localeCompare(b.n));
+export const comptes = (D, tout) => liste(D, 'a').filter(a => tout || !a.off).sort((a, b) => a.o - b.o);
+export const groupes = (D, tout) => liste(D, 'g').filter(g => tout || !g.off).sort((a, b) => a.o - b.o);
+export const mois = D => liste(D, 'm').sort((a, b) => a.de < b.de ? -1 : a.de > b.de ? 1 : a.id < b.id ? -1 : 1);
+
+// Un mois va d'une paie à la veille de la suivante. Une dépense d'avant le premier mois compte dans le premier.
+export const moisDe = (M, date) => { let r = M[0]; for (const m of M) if (m.de <= date) r = m; return r; };
+
+// Ma part d'une dépense : seule elle compte dans le budget
+export const maPart = (e, D) => D[e.cat]?.pro ? 0 : e.parts ? e.parts.moi || 0 : e.amt;
+
+// Partage : mode 'eq' (égal), 'pt' (parts), 'ex' (montants). Le reste des arrondis va à la première personne concernée.
+export const partager = (total, cur, qui, mode, val = {}) => {
+  const o = {};
+  if (mode === 'ex') { for (const p of qui) o[p] = val[p] || 0; return o; }
+  const poids = qui.map(p => mode === 'eq' ? (val[p] === 0 ? 0 : 1) : val[p] ?? 1), n = somme(poids);
+  if (!(n > 0)) { for (const p of qui) o[p] = 0; return o; }
+  // un partage en roupies garde deux décimales : 100 / 3 ne doit rien perdre
+  let reste = Math.round(total * 100);
+  qui.forEach((p, i) => { const v = Math.floor(Math.round(total * 100) * poids[i] / n); o[p] = v; reste -= v; });
+  for (let i = 0; reste > 0; i = (i + 1) % qui.length) if (poids[i] > 0) { o[qui[i]]++; reste--; }
+  for (const p of qui) o[p] /= 100;
+  return o;
+};
+
+export const depensesDe = (D, m, M = mois(D)) => liste(D, 'e').filter(e => moisDe(M, e.d)?.id === m.id);
+export const revenusDe = (D, m) => liste(D, 'i').filter(i => i.m === m.id).sort((a, b) => a.o - b.o);
+
+// Bilan d'un mois, dans la devise « vers ». Les dépenses gardent le taux de leur jour, le budget celui du mois.
+export const bilan = (D, m, vers = m.cur, M) => {
+  const cats = {}, shops = {}, devs = {}, k = v => conv(v, m.cur, vers, m.r);
+  let sansMagasin = 0, avance = 0;
+  for (const e of depensesDe(D, m, M)) {
+    if (D[e.cat]?.pro) { avance += conv(e.amt, e.cur, vers, e.r); continue; }
+    const v = conv(maPart(e, D), e.cur, vers, e.r);
+    if (!v) continue;
+    cats[e.cat] = (cats[e.cat] || 0) + v;
+    devs[e.cur] = (devs[e.cur] || 0) + v;
+    if (e.shop) shops[e.shop] = (shops[e.shop] || 0) + v; else sansMagasin += v;
+  }
+  // une catégorie supprimée garde son budget dans les mois où elle a servi
+  const plan = {};
+  for (const [c, v] of Object.entries(m.plan || {})) if (v && D[c] && !D[c].pro && (!D[c].off || cats[c])) plan[c] = k(v);
+  const revenus = somme(revenusDe(D, m).map(i => conv(i.amt, i.cur, vers, i.r))), prevu = somme(Object.values(plan)), depense = somme(Object.values(cats));
+  const probable = revenus - somme([...new Set([...Object.keys(plan), ...Object.keys(cats)])].map(c => Math.max(plan[c] || 0, cats[c] || 0)));
+  return { revenus, prevu, depense, reste: prevu - depense, epargne: revenus - prevu, probable, plan, cats, shops, devs, sansMagasin, avance };
+};
+
+// Moyenne dépensée par catégorie sur les « n » mois d'avant m
+export const moyennes = (D, m, n = 3) => {
+  const M = mois(D), avant = M.slice(0, M.findIndex(x => x.id === m.id)).slice(-n), o = {};
+  for (const x of avant) for (const [c, v] of Object.entries(bilan(D, x, m.cur, M).cats)) o[c] = (o[c] || 0) + v / avant.length;
+  return o;
+};
+
+// Solde d'un compte : solde de départ au jour a.d, puis tout ce qui a bougé depuis
+export const solde = (D, id) => {
+  const a = D[id]; let t = a.start;
+  const c = (x, r = x.r) => conv(x.amt, x.cur, a.cur, r);
+  for (const [k, x] of Object.entries(D)) {
+    if (k[0] === 'i' && x.acc === id && !x.hs) t += c(x);
+    else if (k[0] === 'e' && x.acc === id && x.by === 'moi' && x.d >= a.d) t -= x.deb ?? c(x);
+    else if (k[0] === 'v') { if (x.de === id) t -= x.out; if (x.vers === id) t += x.in; }
+    else if (k[0] === 's' && x.acc === id) t += c(x) * (x.dir === 'in' ? 1 : -1);
+  }
+  return t;
+};
+
+/* Qui doit quoi : une ligne par groupe et personne, avec un solde par devise.
+   Positif = on me doit. Garder chaque devise évite qu'une dette remboursée réapparaisse quand les taux bougent. */
+export const TRAVAIL = 'Travail';
+export const dettes = D => {
+  const o = {};
+  const plus = (g, p, cur, v) => { if (v) { const x = o[g + '|' + p] ??= { g, p, c: {} }; x.c[cur] = (x.c[cur] || 0) + v; } };
+  for (const e of liste(D, 'e')) {
+    if (D[e.cat]?.pro) { if (e.by === 'moi') plus('pro', TRAVAIL, e.cur, e.amt); }
+    else if (e.parts) {
+      if (e.by === 'moi') { for (const p in e.parts) if (p !== 'moi') plus(e.grp, p, e.cur, e.parts[p]); }
+      else plus(e.grp, e.by, e.cur, -(e.parts.moi || 0));
+    }
+  }
+  for (const s of liste(D, 's')) for (const cur in s.c) plus(s.g, s.p, cur, -s.c[cur]);
+  for (const x of Object.values(o)) for (const cur in x.c) if (Math.abs(x.c[cur]) < .005) delete x.c[cur];
+  return Object.values(o);
+};
+export const totalDette = (x, vers, r) => somme(Object.entries(x.c).map(([c, v]) => conv(v, c, vers, r)));
+// Un remboursement efface chaque devise à proportion du montant rendu
+export const reglement = (x, montant, cur, r) => {
+  const t = Math.abs(totalDette(x, cur, r)), seuil = 10 ** -decimales(cur) / 2 + 1e-9;
+  const k = Math.abs(montant - t) <= seuil ? 1 : montant / t;
+  return Object.fromEntries(Object.entries(x.c).map(([c, v]) => [c, k === 1 ? v : v * k]));
+};
+
+export const magasins = D => { const n = {}; for (const e of liste(D, 'e')) if (e.shop) n[e.shop] = (n[e.shop] || 0) + 1; return Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b)); };
+export const magasinConnu = (D, t) => { const q = cle(t); return magasins(D).find(x => cle(x) === q) || String(t ?? '').trim().replace(/\s+/g, ' '); };
+const derniere = (D, f) => liste(D, 'e').filter(f).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.t || 0) - (a.t || 0))[0];
+export const derniereDe = derniere;
+
+export const csv = D => {
+  const q = v => { let s = String(v ?? ''); if (/^[=+\-@\t]/.test(s) && !/^-?[\d,]+$/.test(s)) s = "'" + s; return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const n = v => String(Math.round(v * 100) / 100).replace('.', ',');
+  const L = [['Date', 'Magasin', 'Note', 'Catégorie', 'Montant', 'Devise', 'Ma part', 'Montant en EUR', 'Compte', 'Payé par', 'Groupe']];
+  for (const e of liste(D, 'e').sort((a, b) => a.d < b.d ? -1 : 1)) L.push([e.d, e.shop, e.n, D[e.cat]?.n, n(e.amt), e.cur, n(maPart(e, D)), n(conv(e.amt, e.cur, 'EUR', e.r)), e.by === 'moi' ? D[e.acc]?.n : '', e.by === 'moi' ? 'Moi' : e.by, D[e.grp]?.n]);
+  return '\ufeff' + L.map(l => l.map(q).join(';')).join('\r\n');
+};

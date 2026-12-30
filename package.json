@@ -1,0 +1,6 @@
+{
+  "name": "all-things-money",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test tests/calculs.test.mjs", "version": "node outils/version.mjs" }
+}
