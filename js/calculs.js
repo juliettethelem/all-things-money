@@ -77,8 +77,13 @@ export const bilan = (D, m, vers = m.cur, M) => {
   // une catégorie supprimée garde son budget dans les mois où elle a servi
   const plan = {};
   for (const [c, v] of Object.entries(m.plan || {})) if (v && D[c] && !D[c].pro && (!D[c].off || cats[c])) plan[c] = k(v);
-  const revenus = somme(revenusDe(D, m).map(i => conv(i.amt, i.cur, vers, i.r))), prevu = somme(Object.values(plan)), depense = somme(Object.values(cats));
-  return { revenus, prevu, depense, reste: prevu - depense, epargne: revenus - prevu, plan, cats, shops, devs, sansMagasin, avance };
+  // att : revenu à venir. Dans un mois préparé à l'avance, rien n'est encore reçu.
+  const I = revenusDe(D, m), rev = l => somme(l.map(i => conv(i.amt, i.cur, vers, i.r))), encaisse = m.prevu ? 0 : rev(I.filter(i => !i.att));
+  // mis de côté : virements vers un compte d'épargne (ep), moins ce qui en ressort
+  let mis = 0; const L = M || mois(D);
+  if (!m.prevu) for (const v of liste(D, 'v')) if (moisDe(L, v.d)?.id === m.id) { const a = D[v.de], z = D[v.vers], r = v.r || m.r; if (z?.ep && !a?.ep) mis += conv(v.in, z.cur, vers, r); else if (a?.ep && !z?.ep) mis -= conv(v.out, a.cur, vers, r); }
+  const revenus = rev(I), prevu = somme(Object.values(plan)), depense = somme(Object.values(cats));
+  return { revenus, encaisse, avenir: revenus - encaisse, mis, prevu, depense, reste: prevu - depense, epargne: revenus - prevu, plan, cats, shops, devs, sansMagasin, avance };
 };
 
 // Moyenne dépensée par catégorie sur les « n » mois d'avant m
@@ -93,9 +98,9 @@ export const solde = (D, id) => {
   const a = D[id]; let t = a.start;
   const c = (x, r = x.r) => conv(x.amt, x.cur, a.cur, r);
   for (const [k, x] of Object.entries(D)) {
-    if (k[0] === 'i' && x.acc === id && !x.hs && !D[x.m]?.prevu) t += c(x);
+    if (k[0] === 'i' && x.acc === id && !x.hs && !x.att && !D[x.m]?.prevu) t += c(x);
     else if (k[0] === 'e' && x.acc === id && x.by === 'moi' && x.d >= a.d) t -= x.deb ?? c(x);
-    else if (k[0] === 'v') { if (x.de === id) t -= x.out; if (x.vers === id) t += x.in; }
+    else if (k[0] === 'v' && !x.hs && x.d >= a.d) { if (x.de === id) t -= x.out; if (x.vers === id) t += x.in; }
     else if (k[0] === 's' && x.acc === id) t += c(x) * (x.dir === 'in' ? 1 : -1);
   }
   return t;

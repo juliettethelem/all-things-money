@@ -17,7 +17,7 @@ const SORTIE = process.env.CAPTURES;
   await p.fill('#paie1', '2026-12-24'); await photo('1-installer'); await p.click('[data-a=premier]');
   await p.click('[data-a=rev]'); await p.fill('#d-n', 'Salaire'); await p.fill('#d-amt', '95 000'); assert.equal(await p.isChecked('#d-cr'), false); await ok();
   await p.fill('#p-c_loyer', '28000'); await p.fill('#p-c_courses', '12000'); await p.fill('#p-c_resto', '7000'); assert.match(await t('#dp'), /48 000 MUR/); await photo('2-preparer');
-  await p.click('.fin [data-go=mois]'); assert.match(await t('.tri'), /95 000 MUR.*48 000 MUR/);
+  await p.click('.fin [data-go=mois]'); assert.match(await t('.resume'), /Encaissés 95 000 MUR À venir 0 MUR.*Prévu 48 000 MUR/);
   // dépense simple avec magasin, le même jour
   await p.click('[data-a=dep]'); await p.fill('#d-amt', '1450,50'); await p.fill('#d-shop', 'Supermarché'); await ok();
   // même magasin écrit autrement, un jour passé : taux de ce jour-là
@@ -43,7 +43,7 @@ const SORTIE = process.env.CAPTURES;
   await p.click('[data-dette$="|Léa"]'); assert.equal(await p.inputValue('#d-amt'), '166,67'); await ok(); assert.match(await t('[data-dette$="|Léa"]'), /à jour/);
   await p.click('[data-dette="pro|Travail"]'); await p.fill('#d-amt', '200'); await ok(); assert.match(await t('[data-dette="pro|Travail"]'), /300 MUR/);
   // comptes : 100000 -1450.5 -800 -100 -90 -500 -166.67 +200
-  await va('comptes'); assert.match(await t('[data-cpt]'), /97 092,83 MUR/); await p.click('[data-dvc=EUR]'); assert.match(await t('.big'), /EUR/); assert.match(await t('#app'), /1 MUR 0,02 EUR/); await photo('6-comptes'); await va('mois'); assert.match(await t('.tri'), /MUR/); await va('comptes'); assert.match(await t('.big'), /EUR/); await p.click('[data-dvc=MUR]');
+  await va('comptes'); assert.match(await t('[data-cpt]'), /97 092,83 MUR/); await p.click('[data-dvc=EUR]'); assert.match(await t('.big'), /EUR/); assert.match(await t('#app'), /1 MUR 0,02 EUR/); await photo('6-comptes'); await va('mois'); assert.match(await t('.resume'), /MUR/); await va('comptes'); assert.match(await t('.big'), /EUR/); await p.click('[data-dvc=MUR]');
   await p.click('[data-a=vir]'); await p.fill('#d-amt', '1000'); await p.selectOption('#d-vers', { label: 'M-Pesa (KES)' }); await ok(); assert.match(await t('.card'), /96 092,83 MUR.*12 800 KES/);
   await p.click('[data-cpt] >> nth=0'); await p.fill('#d-amt', '90000'); await ok(); assert.match(await t('[data-cpt]'), /90 000 MUR/);
   // stats par magasin puis liste filtrée
@@ -70,6 +70,10 @@ const SORTIE = process.env.CAPTURES;
   await p.click('[data-a=avant]'); assert.equal(await p.inputValue('#d-d'), '2026-11-24'); await ok(); assert.match(await t('.navm'), /24 nov\. 2026 au 23 déc/); await p.click('[data-a=dep]'); assert.equal(await p.inputValue('#d-d'), '2026-12-23'); await p.fill('#d-amt', '70'); await ok(); assert.match(await t('.rond'), /46 930/); assert.equal(await solde(), s0);
   await p.click('.navm button >> nth=1'); await p.click('[data-a=apres]'); await ok(); await p.waitForTimeout(50); assert.match(await t('.navm'), /Mois prochain/); await photo('a-prochain'); assert.equal(await solde(), s0); await p.click('.two [data-go=preparer]'); await p.fill('#p-c_courses', '9999'); await p.click('.navm button >> nth=0'); assert.equal(await p.inputValue('#p-c_courses'), '12000'); await va('mois');
   await p.click('[data-a=paie]'); await p.fill('#d-d', '2027-01-24'); await ok(); await p.waitForTimeout(100); assert.equal(await p.inputValue('#p-c_courses'), '9999'); assert.notEqual(await solde(), s0); assert.equal(Object.values(await D()).filter(x => x.plan).length, 3);
+  // revenu à venir, puis reçu ; argent mis de côté sur un nouveau compte
+  await p.click('[data-a=revs]'); await p.click('[data-a=rev]'); await p.fill('#d-n', 'Prime'); await p.fill('#d-amt', '3000'); assert.equal(await p.isChecked('#d-rc'), false); await ok(); const c0 = await (async () => { await va('comptes'); const x = await t('[data-cpt]'); await va('mois'); return x; })(); assert.match(await t('.resume'), /À venir 3 000 MUR/); await photo('b-resume');
+  await p.click('[data-a=revs]'); await photo('c-revenus'); await p.click('[data-recu]'); await p.click('[data-fermer]'); assert.match(await t('.resume'), /À venir 0 MUR/); await va('comptes'); assert.notEqual(await t('[data-cpt]'), c0); await va('mois');
+  await p.click('[data-a=epargner]'); await p.selectOption('#d-acc', ''); await ok(); await p.fill('#d-n', 'Livret'); assert.equal(await p.isChecked('#d-ep'), true); await ok(); await p.click('[data-a=epargner]'); await photo('d-epargne'); await p.fill('#d-amt', '10000'); await ok(); assert.match(await t('.resume'), /Déjà épargné 10 000 MUR/); assert.match(await t('.rond'), /44 999/);
   // données de la première version : le logement se range tout seul, une seule fois
   await p.evaluate(() => { const d = JSON.parse(localStorage['atm-donnees']); delete d.r_0.v; for (const k in d) if (d[k].f) delete d[k]; else if (k[0] === 'c') delete d[k].p; localStorage['atm-donnees'] = JSON.stringify(d); }); await p.reload(); await p.waitForTimeout(100); d = await D(); assert.deepEqual([d.c_appart.n, d.c_loyer.p, d.c_elec.p, d.c_courses.p, d.r_0.v], ['Appart', 'c_appart', 'c_appart', undefined, 2]);
   // un nom piégé reste du texte
