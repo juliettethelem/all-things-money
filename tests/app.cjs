@@ -37,8 +37,8 @@ const SORTIE = process.env.CAPTURES;
   await p.click('[data-a=dep]'); await p.fill('#d-amt', '500'); await p.selectOption('#d-cat', 'c_pro'); assert.equal(await p.locator('#d-sh').count(), 0); await ok();
   assert.doesNotMatch(await t('#app'), /probable/);
   // logement : regroupé, chaque facture à l'intérieur ; puis un remboursement négatif
-  await p.click('[data-fam=c_appart]'); await p.click('#dlg [data-cat=c_loyer]'); await p.click('[data-depc]'); assert.equal(await p.inputValue('#d-amt'), '28000'); await p.fill('#d-shop', ''); await ok(); assert.match(await t('[data-fam=c_appart]'), /28 000 MUR \/ 28 000 MUR/);
-  await p.click('[data-a=dep]'); await p.fill('#d-amt', '28000'); await p.click('[data-signe]'); assert.equal(await p.inputValue('#d-amt'), '-28000'); await p.selectOption('#d-cat', 'c_loyer'); await photo('3b-negatif'); await ok(); assert.match(await t('[data-fam=c_appart]'), /0 MUR \/ 28 000 MUR/);
+  assert.match(await t('#app'), /Appart Loyer 0 MUR \/ 28 000 MUR À payer Électricité/); await p.click('[data-cat=c_loyer]'); await p.click('[data-depc]'); assert.equal(await p.inputValue('#d-amt'), '28000'); await p.fill('#d-shop', ''); await ok(); assert.match(await t('[data-cat=c_loyer]'), /28 000 MUR \/ 28 000 MUR/);
+  await p.click('[data-a=dep]'); await p.fill('#d-amt', '28000'); await p.click('[data-signe]'); assert.equal(await p.inputValue('#d-amt'), '-28000'); await p.selectOption('#d-cat', 'c_loyer'); await photo('3b-negatif'); await ok(); assert.match(await t('[data-cat=c_loyer]'), /0 MUR \/ 28 000 MUR/);
   // le cercle montre le solde du compte du quotidien, qu'on peut changer
   assert.match(await t('.rond'), /Il te reste 97 060 MUR Banque/); assert.match(await t('.dep'), /2 934 MUR dépensés sur 47 000 MUR/);
   await p.click('.rond'); await p.selectOption('#d-acc', { label: 'M-Pesa (KES)' }); await ok(); assert.match(await t('.rond'), /10 000 KES, soit 3 571 MUR M-Pesa/); await p.click('.rond'); await p.selectOption('#d-acc', { label: 'Banque (MUR)' }); await ok();
