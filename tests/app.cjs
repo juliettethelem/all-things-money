@@ -83,5 +83,10 @@ const SORTIE = process.env.CAPTURES;
   // un nom piégé reste du texte
   await p.click('[data-a=dep]'); await p.fill('#d-amt', '1'); await p.fill('#d-shop', '<img src=x onerror=alert(1)>'); await ok(); assert.equal(await p.locator('#app img').count(), 0);
   for (const w of [340, 390, 1000]) { await p.setViewportSize({ width: w, height: 800 }); for (const v of ['mois', 'partage', 'comptes', 'stats']) { await va(v); await large(v + w); } await va('mois'); await p.click('.two [data-go=preparer]'); await large('preparer' + w); }
+  // tout effacer : annulable, avec ou sans les catégories, puis on peut recommencer
+  await p.setViewportSize({ width: 390, height: 844 }); await va('mois'); const raz = async garder => { await p.click('[data-go=reglages]'); await p.click('[data-a=raz]'); if (!garder) await p.uncheck('#d-gc'); await photo(garder ? 'h-effacer' : 'i-effacer'); await p.click('.rouge'); await p.waitForSelector('text=Pour commencer'); };
+  const plein = await D(), types = o => [...new Set(Object.keys(o).map(k => k[0]))].sort().join(''); await raz(true); d = await D(); assert.equal(types(d), 'cr'); assert.deepEqual(Object.keys(d).filter(k => k[0] === 'c').sort(), Object.keys(plein).filter(k => k[0] === 'c').sort()); assert.equal(d.r_0.base, plein.r_0.base);
+  await p.click('[data-a=annuler]'); assert.deepEqual(await D(), plein); await raz(false); d = await D(); assert.equal(types(d), 'cr'); assert.ok(d.c_loyer && !Object.keys(plein).filter(k => k[0] === 'c' && !d[k]).some(k => d[k]));
+  await p.click('[data-a=cpt]'); await p.fill('#d-n', 'Neuf'); await p.fill('#d-amt', '500'); await ok(); await p.click('[data-a=premier]'); await p.click('.fin [data-go=mois]'); assert.match(await t('.rond'), /500 MUR Neuf/);
   assert.deepEqual(err, []); console.log('parcours ok, requêtes de taux :', n); await b.close(); srv.close();
 })().catch(e => { console.error(e); process.exit(1); });

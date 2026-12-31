@@ -20,6 +20,9 @@ const FB = { key: 'x', pid: 'demo-money', id: 'http://127.0.0.1:9099/identitytoo
   const m = Object.values(x).find(o => o.plan), e = Object.values(x).filter(o => o.by); assert.deepEqual([m.plan.c_courses, m.plan.c_resto], [700, 300]); assert.deepEqual(e.map(o => o.shop), ['Jumbo']);
   // appareil avec ses propres données : on demande avant de remplacer
   const w = await app(); await w.click('[data-a=sans]'); await w.click('[data-a=cpt]'); await w.fill('#d-n', 'Autre'); await ok(w); await w.click('[data-a=premier]'); await w.click('.fin [data-go=mois]'); await w.click('[data-go=reglages]'); await entrer(w, 'connecter', mail); await w.waitForSelector('text=Garder les données du compte ?'); await w.click('.fin [data-fermer]'); assert.ok(Object.values(await D(w)).some(o => o.n === 'Autre')); await entrer(w, 'connecter', mail); await w.click('text=Garder celles du compte'); await w.waitForFunction(() => /Jumbo/.test(localStorage['atm-donnees'])); assert.deepEqual(await D(w), x);
+  // tout effacer sur un appareil l'efface aussi sur l'autre
+  await sync(a); await sync(z); const garde = await D(a); await a.click('[data-go=reglages]'); await a.click('[data-a=raz]'); await a.click('.rouge'); await a.waitForSelector('text=Pour commencer'); assert.deepEqual(await sync(a), ['', 0]); await sync(z); assert.deepEqual(await D(z), await D(a)); assert.ok(!Object.keys(await D(z)).some(k => 'eaimv'.includes(k[0]))); await z.waitForSelector('text=Pour commencer');
+  await a.click('[data-a=annuler]'); await sync(a); await sync(z); assert.deepEqual(await D(z), garde); await sync(w);
   // déconnexion : l'appareil est vidé, le compte garde tout
   await w.click('nav [data-go=mois]'); await w.click('[data-go=reglages]'); await w.click('[data-a=sortir]'); await w.waitForSelector('text=Me déconnecter ?'); await ok(w); await w.waitForSelector('[data-a=sans]'); assert.deepEqual(await D(w), {});
   // une autre personne ne peut ni lire ni écrire ; mauvais mot de passe

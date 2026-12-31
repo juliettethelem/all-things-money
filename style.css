@@ -77,3 +77,4 @@ html{scroll-padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 .dep{text-align:center;color:var(--soft);margin:-6px 0 18px}
 button.rond{padding:0;font-weight:400}.rond>span{width:194px;aspect-ratio:1;border-radius:50%;background:var(--bg);display:grid;align-content:center;text-align:center}.nomC{max-width:150px;margin:4px auto 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
 .dl{display:flex;align-items:center}.dl .l{flex:1;min-width:0;width:auto}.dl .ic{background:none;color:var(--soft);margin-inline-end:-12px}.dl .ic svg{width:17px;height:17px}
+.rouge{background:var(--non);color:var(--bg)}
