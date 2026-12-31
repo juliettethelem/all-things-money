@@ -2,12 +2,20 @@
 const { chromium, devices } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert/strict');
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }, srv = http.createServer((q, r) => fs.readFile(path.join(__dirname, '..', q.url.split(/[?#]/)[0].replace(/\/$/, '/index.html')), (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': T[path.extname(q.url.split(/[?#]/)[0]) || '.html'] || 'text/plain' }); r.end(d); }));
 (async () => {
-  await new Promise(f => srv.listen(0, f)); const b = await chromium.launch(), c = await b.newContext(devices['iPhone 13']), p = await c.newPage(); p.setDefaultTimeout(5000); await c.route(/^https:/, r => r.abort());
+  await new Promise(f => srv.listen(0, f)); const b = await chromium.launch(), c = await b.newContext(devices['iPhone 13']), p = await c.newPage(); p.setDefaultTimeout(5000); p.on('pageerror', e => { console.error(e); process.exitCode = 1; }); await c.route(/^https:/, r => r.abort());
   await p.goto(`http://localhost:${srv.address().port}/`); assert.ok(await p.evaluate(() => matchMedia('(pointer:coarse)').matches));
   await p.tap('[data-a=sans]'); await p.tap('[data-a=cpt]'); await p.fill('#d-n', 'Daily'); await p.fill('#d-amt', '1000'); await p.tap('#df button.solid'); await p.tap('[data-a=premier]'); await p.tap('.fin [data-go=mois]'); await p.tap('[data-a=dep]'); await p.fill('#d-amt', '50');
   for (const [s, v] of [['#d-cat', 'c_resto'], ['#d-cat', 'c_pro'], ['#d-cat', 'c_courses'], ['#d-cur', 'KES']]) { await p.focus(s); await p.selectOption(s, v); assert.equal(await p.inputValue(s), v); assert.notEqual(await p.evaluate(() => document.activeElement.tagName), 'SELECT'); assert.equal(await p.inputValue('#d-amt'), '50'); }
   await p.tap('#df button.solid'); assert.equal(await p.locator('[data-del]').count(), 1); await p.tap('[data-del]'); assert.equal(await p.locator('[data-del]').count(), 0); await p.tap('[data-a=annuler]'); assert.equal(await p.locator('[data-del]').count(), 1);
-  // depuis la fenêtre d'une catégorie : elle se ferme, et Annuler reste utilisable
-  await p.tap('[data-cat=c_courses]'); await p.tap('#dlg [data-del]'); assert.equal(await p.locator('#dlg').isVisible(), false); assert.equal(await p.locator('#app [data-del]').count(), 0); await p.tap('[data-a=annuler]'); assert.equal(await p.locator('#app [data-del]').count(), 1);
+  // on reste dans la section après une suppression, un ajout, une correction ou un abandon
+  const T1 = () => p.locator('#dT').innerText(), nb = () => p.locator('#dlg [data-del]').count(), ouvert = async () => { assert.ok(await p.locator('#dlg').isVisible()); assert.equal(await T1(), 'Courses'); };
+  await p.tap('[data-cat=c_courses]'); await p.tap('#dlg [data-del]'); await ouvert(); assert.equal(await nb(), 0); await p.tap('[data-a=annuler]'); await ouvert(); assert.equal(await nb(), 1);
+  for (let i = 0; i < 14; i++) { await p.tap('[data-depc]'); assert.equal(await T1(), 'Nouvelle dépense'); await p.fill('#d-amt', String(10 + i)); await p.tap('#df button.solid'); await ouvert(); assert.equal(await nb(), 2 + i); }
+  const Y = () => p.evaluate(() => document.getElementById('dlg').scrollTop); await p.evaluate(() => document.getElementById('dlg').scrollTop = 300); await p.locator('#dlg [data-exp]').nth(8).tap(); await p.tap('[data-sup]'); await ouvert(); assert.equal(await nb(), 14); assert.ok(await Y() > 200);
+  await p.locator('#dlg [data-exp]').nth(8).tap(); await p.tap('[data-fermer]'); await ouvert(); await p.tap('[data-fermer]'); assert.equal(await p.locator('#dlg').isVisible(), false);
+  // même chose dans les mouvements d'un compte, et sur l'écran de toutes les dépenses
+  await p.tap('nav [data-go=comptes]'); await p.tap('[data-cpt]'); await p.locator('#dlg [data-exp]').first().tap(); await p.tap('[data-sup]'); assert.equal(await T1(), 'Daily'); assert.equal(await p.locator('#dlg [data-exp]').count(), 13); await p.tap('[data-edit]'); await p.tap('#df button.solid'); assert.equal(await T1(), 'Daily');
+  await p.tap('[data-edit]'); await p.tap('[data-sup]'); await p.tap('#df button.solid'); await p.waitForFunction(() => !document.getElementById('dlg').open);
+  await p.tap('nav [data-go=mois]'); await p.tap('[data-tout]'); await p.evaluate(() => scrollTo(0, 250)); const y0 = await p.evaluate(() => scrollY); await p.locator('[data-del]').nth(6).tap(); assert.match(p.url(), /#depenses$/); assert.equal(await p.locator('#app [data-del]').count(), 12); assert.ok(Math.abs(await p.evaluate(() => scrollY) - y0) < 80);
   console.log('tactile ok'); await b.close(); srv.close();
 })().catch(e => { console.error(e); process.exit(1); });

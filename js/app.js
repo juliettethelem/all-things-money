@@ -23,7 +23,7 @@ const brut = id => { const { ...o } = D[id]; return o; };
 
 /* petits éléments */
 let tm, annuler = null;
-const toast = (t, defaire) => { annuler = defaire || null; const e = $('toast'); e.innerHTML = `<span>${esc(t)}</span>${defaire ? '<button data-a="annuler">Annuler</button>' : ''}`; if (e.matches(':popover-open')) e.hidePopover(); e.showPopover(); clearTimeout(tm); tm = setTimeout(finToast, defaire ? 6000 : 2800); };
+const toast = (t, defaire) => { annuler = defaire || null; const e = $('toast'); e.innerHTML = `<span>${esc(t)}</span>${defaire ? '<button data-a="annuler">Annuler</button>' : ''}`; if (e.matches(':popover-open')) e.hidePopover(); ($('dlg').open ? $('dlg') : document.body).append(e); e.showPopover(); clearTimeout(tm); tm = setTimeout(finToast, defaire ? 6000 : 2800); };
 const finToast = () => { annuler = null; if ($('toast').matches(':popover-open')) $('toast').hidePopover(); };
 const opts = (a, v) => a.map(([k, n]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(n)}</option>`).join('');
 const optDev = v => opts(C.DEVISES.map(c => [c, c]), v);
@@ -156,10 +156,11 @@ const resultats = () => {
 const dispo = () => { if (!$('dp')) return; const m = moisVu(), a = C.bilan(D, m, m.cur), p = C.somme(C.categories(D).filter(c => !c.pro).map(c => m.plan[c.id] || 0)); $('dp').textContent = f(a.revenus - p, m.cur); for (const e of document.querySelectorAll('[data-tot]')) e.textContent = f(C.somme(C.categories(D).filter(c => C.familleDe(D, c.id) === e.dataset.tot).map(c => m.plan[c.id] || 0)), m.cur); $('dq').textContent = `${f(a.revenus, m.cur)} de revenus, ${f(p, m.cur)} de budget`; };
 const ecran = () => !D.r_0 ? 'bienvenue' : !M().length ? 'installer' : V[vue] && !['bienvenue', 'installer'].includes(vue) ? vue : 'mois';
 function dessiner() {
-  const v = ecran(), plein = v === 'bienvenue' || v === 'installer';
+  const v = ecran(), plein = v === 'bienvenue' || v === 'installer', y = scrollY;
   document.body.classList.toggle('sans-nav', plein); $('app').innerHTML = V[v](); dispo();
   const onglet = { preparer: 'mois', depenses: retourDe }[v] || v;
   $('nav').innerHTML = [['mois', 'Mois'], ['partage', 'Partagé'], 0, ['comptes', 'Comptes'], ['stats', 'Stats']].map(x => x ? `<button data-go="${x[0]}"${onglet === x[0] ? ' aria-current="page"' : ''}>${ic(x[0])}${x[1]}</button>` : `<button class="plus" data-a="dep" aria-label="Ajouter une dépense">${ic('plus')}</button>`).join('');
+  if (scrollY !== y) scrollTo(0, y);
 }
 const aller = (v, direct) => { if (v !== vue && !direct) history.pushState(null, '', '#' + v); vue = v; dessiner(); scrollTo(0, 0); };
 const occupe = () => $('dlg').open || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'checkbox';
@@ -213,9 +214,21 @@ const fen = {
   connexion: () => haut(F.neuf ? 'Créer mon compte' : 'Me connecter') + ch('E-mail', inp('email', 'type="email" autocomplete="username" autocapitalize="off"')) + ch('Mot de passe', inp('mdp', `type="password" autocomplete="${F.neuf ? 'new' : 'current'}-password"`)) + (F.neuf ? '<p class="note">Au moins 8 caractères. Si tu as déjà All Things Food, connecte-toi plutôt avec ce compte.</p>' : '') + `<div class="fin"><button class="solid wide">${F.neuf ? 'Créer mon compte' : 'Me connecter'}</button><button type="button" class="lien" data-a="${F.neuf ? 'connecter' : 'oubli'}">${F.neuf ? 'J’ai déjà un compte' : 'Mot de passe oublié'}</button></div>`,
   sur: () => haut(F.t) + `<p>${F.p}</p>` + boutons(F.ok) + '<div class="fin" style="margin-top:10px"><button type="button" class="wide" data-fermer>Annuler</button></div>'
 };
-const montrer = () => { $('dlg').innerHTML = `<form id="df" novalidate>${fen[W]()}<p class="err" id="er" role="alert"></p></form>`; if (!$('dlg').open) $('dlg').showModal(); calculer(); };
-const ouvrir = (w, x) => { W = w; F = x; montrer(); $('dlg').scrollTop = 0; };
+const montrer = () => { $('df')?.remove(); $('dlg').insertAdjacentHTML('afterbegin', `<form id="df" novalidate>${fen[W]()}<p class="err" id="er" role="alert"></p></form>`); if (!$('dlg').open) $('dlg').showModal(); calculer(); };
+// Les fenêtres qui montrent une liste : on y revient, au même endroit, après avoir ajouté, corrigé ou supprimé une ligne
+const LISTES = ['cat', 'mvt', 'revs']; let retour = null;
+const ouvrir = (w, x) => { finToast(); if (!$('dlg').open || LISTES.includes(w)) retour = null; else if (LISTES.includes(W)) retour = { W, F, y: $('dlg').scrollTop }; W = w; F = x; montrer(); $('dlg').scrollTop = 0; };
 const fermer = () => $('dlg').close();
+const redessiner = () => {
+  dessiner(); if (!$('dlg').open || !LISTES.includes(W)) return;
+  if (W === 'cat' ? !D[F.cat] : W === 'mvt' && (!D[F.id] || D[F.id].off)) return fermer();
+  const y = $('dlg').scrollTop; montrer(); $('dlg').scrollTop = y;
+};
+const finir = () => {
+  if (!$('dlg').open || LISTES.includes(W)) return redessiner();
+  if (!retour) { fermer(); return dessiner(); }
+  const { y } = retour; ({ W, F } = retour); retour = null; redessiner(); $('dlg').scrollTop = y;
+};
 const sur = (t, p, ok, fn) => ouvrir('sur', { t, p, ok, fn });
 function deviner() { // catégorie habituelle du magasin, sauf si elle a été choisie à la main
   if (F.tc || F.id) return; const n = C.magasinConnu(D, F.shop), e = n && C.derniereDe(D, x => x.shop === n); if (e && !D[e.cat]?.off) F.cat = e.cat;
@@ -271,7 +284,7 @@ const OK = { // renvoie vrai si la fenêtre doit rester ouverte
   choixEp() { if (!F.acc) { setTimeout(() => ouvrir('cpt', { n: '', cur: base(), amt: '', ep: true })); return; } N.poser(F.acc, { ...brut(F.acc), ep: true }); setTimeout(actions.epargner); },
   cpt() { const n = F.n.trim(), t = String(F.amt).trim() ? C.nombre(F.amt) : 0; if (!n) return non('Donne un nom au compte.'); if (!Number.isFinite(t)) return non('Vérifie le solde.'); if (F.id) { const o = D[F.id]; N.poser(F.id, { ...o, n, ep: F.ep || undefined, start: F.amt === F.amt0 ? o.start : o.start + t - C.solde(D, F.id) }); } else N.poser(N.nouvelId('a'), { n, cur: F.cur, start: t, d: C.iso(), o: Date.now(), ep: F.ep || undefined }); },
   grp() { const n = F.n.trim(), q = gens(F.qui); if (!n) return non('Donne un nom au groupe.'); if (F.id) { const o = D[F.id]; N.poser(F.id, { ...o, n, qui: [...new Set([...o.qui, ...q])] }); } else { if (!q.length) return non('Indique au moins une personne.'); N.poser(N.nouvelId('g'), { n, qui: q, o: Date.now() }); } },
-  sur() { const { fn } = F; auClose = null; setTimeout(fn); },
+  sur() { const { fn } = F; auClose = null; setTimeout(() => { fn(); if ($('dlg').open && LISTES.includes(W)) redessiner(); }); },
   connexion() { const btn = $('df').querySelector('.solid'), { email, mdp, neuf } = F, e = email.trim(); if (!e || !mdp) return non('Indique ton e-mail et ton mot de passe.'); if (neuf && mdp.length < 8) return non('Choisis un mot de passe d’au moins 8 caractères.'); btn.disabled = true; entrer(e, mdp, neuf, btn); return true; }
 };
 async function entrer(e, mdp, neuf, btn) {
@@ -303,7 +316,7 @@ const nouvelle = (cat, tc) => {
   return { tc, cat, cur, acc, amt: aPayer ? champ(m.plan[cat]) : '', shop: k?.shop || '', n: '', d: suiv ? C.veille(suiv.de) : C.iso(), sh: false, grp: C.groupes(D)[0]?.id || '', by: 'moi', mode: 'eq', off: {}, q: {}, x: {} };
 };
 const modifier = id => { const e = D[id], P = e.parts || {}, off = {}; if (e.mode === 'eq') for (const p in P) if (!P[p]) off[p] = 1; ouvrir('exp', { ...e, id, amt: champ(e.amt), deb: champ(e.deb == null ? null : Math.abs(e.deb)), sh: !!e.parts, grp: e.parts ? e.grp : C.groupes(D)[0]?.id || '', acc: e.acc || C.comptePour(D, e.cur)?.id, mode: e.mode || 'eq', off, q: Object.fromEntries(Object.entries(e.q || {}).map(([k, v]) => [k, champ(v)])), x: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, champ(Math.abs(v))])), x0: P }); };
-const oterAvec = (id, t) => { const o = N.oter(id); toast(t, () => { N.poser(id, o); dessiner(); }); };
+const oterAvec = (id, t) => { const o = N.oter(id); finir(); toast(t, () => { N.poser(id, o); redessiner(); }); };
 const ajouterFam = n => { n = n.trim(); if (n) { N.poser(N.nouvelId('c'), { n, f: true, o: Date.now() }); toast(n + ' : regroupement créé'); } };
 const ajouterCat = n => { n = n.trim(); if (!n) return; const L = C.categories(D, true), x = L.find(c => C.cle(c.n) === C.cle(n)); if (x && !x.off) return toast('Cette catégorie existe déjà'); x ? N.poser(x.id, { ...D[x.id], off: undefined }) : N.poser(N.nouvelId('c'), { n, fix: false, pro: false, o: Math.max(-1, ...L.map(c => c.o)) + 1 }); toast(n + ' : catégorie ajoutée'); };
 const fichier = async (nom, contenu, type) => { const x = new File([contenu], nom, { type }); if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [x] })) try { return await navigator.share({ files: [x] }); } catch (e) { if (e.name === 'AbortError') return; } const a = document.createElement('a'); a.href = URL.createObjectURL(x); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); };
@@ -336,13 +349,13 @@ const actions = {
   csv: () => fichier(`all-things-money-${C.iso()}.csv`, C.csv(D), 'text/csv'), copie: () => fichier(`all-things-money-${C.iso()}.json`, JSON.stringify({ app: 'all-things-money', v: 1, D }), 'application/json'), restaurer: () => $('fichier').click()
 };
 const supprimer = {
-  exp() { const id = F.id; fermer(); oterAvec(id, 'Dépense supprimée'); dessiner(); }, rev() { const id = F.id; fermer(); oterAvec(id, 'Revenu supprimé'); dessiner(); },
-  cpt() { const id = F.id, sert = Object.values(D).some(o => o.acc === id || o.de === id || o.vers === id); if (sert) return sur('Supprimer ce compte ?', `Il ne comptera plus dans ton total. Tes dépenses passées gardent leur trace.`, 'Supprimer', () => { N.poser(id, { ...D[id], off: true }); dessiner(); }); fermer(); oterAvec(id, 'Compte supprimé'); dessiner(); },
+  exp: () => oterAvec(F.id, 'Dépense supprimée'), rev: () => oterAvec(F.id, 'Revenu supprimé'),
+  cpt() { const id = F.id, sert = Object.values(D).some(o => o.acc === id || o.de === id || o.vers === id); if (sert) return sur('Supprimer ce compte ?', `Il ne comptera plus dans ton total. Tes dépenses passées gardent leur trace.`, 'Supprimer', () => { N.poser(id, { ...D[id], off: true }); dessiner(); }); oterAvec(id, 'Compte supprimé'); },
   grp() { const id = F.id, du = C.dettes(D).some(x => x.g === id && Object.keys(x.c).length); sur('Supprimer ce groupe ?', du ? 'Il reste de l’argent à régler : le groupe disparaîtra quand tout sera remboursé.' : 'Ses dépenses restent dans ton budget.', 'Supprimer', () => { N.poser(id, { ...D[id], off: true }); dessiner(); }); }
 };
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button'); if (!t) return; const d = t.dataset;
-  if ('fermer' in d) return fermer(); if ('sup' in d) return supprimer[W]();
+  if ('fermer' in d) return retour ? finir() : fermer(); if ('sup' in d) return supprimer[W]();
   if (d.go) return aller(d.go); if (d.a) return actions[d.a]();
   if ('signe' in d) { const v = String(F.amt ?? '').trim(); F.amt = /^[-−]/.test(v) ? v.slice(1) : '-' + v; const i = $('d-amt'); i.value = F.amt; i.focus(); return calculer(); }
   if (d.fam) { ouvertes.has(d.fam) ? ouvertes.delete(d.fam) : ouvertes.add(d.fam); return dessiner(); }
@@ -350,15 +363,15 @@ document.addEventListener('click', ev => {
   if (d.mode) { F.mode = d.mode; return montrer(); }
   if (d.shop) { F.shop = d.shop; deviner(); return montrer(); }
   if (d.cat) return ouvrir('cat', { cat: d.cat }); if (d.depc) return ouvrir('exp', nouvelle(d.depc, true)); if (d.exp) return modifier(d.exp);
-  if (d.del) { if (D[d.del]) { if ($('dlg').open) fermer(); oterAvec(d.del, 'Dépense supprimée'); dessiner(); } return; }
+  if (d.del) { if (D[d.del]) oterAvec(d.del, 'Dépense supprimée'); return; }
   if (d.rev) { const i = D[d.rev]; return ouvrir('rev', { ...i, id: d.rev, amt: champ(i.amt), rc: !i.att, cr: !i.hs }); }
   if (d.recu) { const i = brut(d.recu); N.poser(d.recu, { ...i, att: undefined, hs: undefined, r: T.nets(R()) }); dessiner(); montrer(); return toast(`Ajouté au solde de ${D[i.acc]?.n || 'ton compte'}`); }
   if (d.cpt && vue === 'comptes' && M().length && !('edit' in d)) return ouvrir('mvt', { id: d.cpt });
   if (d.cpt) { const a = D[d.cpt], s = champ(C.solde(D, d.cpt)); return ouvrir('cpt', { id: d.cpt, n: a.n, cur: a.cur, amt: s, amt0: s, ep: !!a.ep }); }
   if (d.grp) return ouvrir('grp', { id: d.grp, n: D[d.grp].n, qui: '' });
   if (d.dette) { const x = C.dettes(D).find(y => y.g + '|' + y.p === d.dette), k = Object.keys(x.c), cur = k.length === 1 ? k[0] : base(), v = C.totalDette(x, cur, R()); return ouvrir('dette', { g: x.g, p: x.p, dir: v >= 0 ? 'in' : 'out', amt: champ(C.arrondi(Math.abs(v) * 100, 'MUR') / 100), cur, acc: C.comptePour(D, cur)?.id }); }
-  if (d.rem) return sur('Supprimer ce remboursement ?', 'La somme redeviendra due et le compte sera corrigé.', 'Supprimer', () => { oterAvec(d.rem, 'Remboursement supprimé'); dessiner(); });
-  if (d.virt) return sur('Supprimer ce virement ?', 'Le solde des deux comptes sera corrigé.', 'Supprimer', () => { oterAvec(d.virt, 'Virement supprimé'); dessiner(); });
+  if (d.rem) return sur('Supprimer ce remboursement ?', 'La somme redeviendra due et le compte sera corrigé.', 'Supprimer', () => oterAvec(d.rem, 'Remboursement supprimé'));
+  if (d.virt) return sur('Supprimer ce virement ?', 'Le solde des deux comptes sera corrigé.', 'Supprimer', () => oterAvec(d.virt, 'Virement supprimé'));
   if (d.recap) { const g = D[d.recap], l = C.dettes(D).filter(x => x.g === d.recap && Object.keys(x.c).length).map(x => { const v = C.totalDette(x, base(), R()); return v >= 0 ? `${x.p} me doit ${f(v, base())}` : `Je dois ${f(-v, base())} à ${x.p}`; }), text = `${g.n}\n${l.join('\n') || 'Tout est réglé.'}`; if (navigator.share && matchMedia('(pointer:coarse)').matches) return void navigator.share({ text }).catch(() => {}); return void navigator.clipboard.writeText(text).then(() => toast('Récap copié'), () => toast('Copie refusée par le navigateur')); }
   if (d.dvc) { dvc = d.dvc; try { localStorage.setItem('atm-dev-comptes', dvc); } catch {} return dessiner(); }
   if (d.vm) { vm = d.vm; return dessiner(); } if (d.sv) { sv = d.sv; return dessiner(); } if (d.per) { per = +d.per; return dessiner(); } if (d.par) { par = d.par; return dessiner(); }
@@ -391,8 +404,8 @@ document.addEventListener('change', async ev => {
   if (d.k === 'cat') F.tc = true; if (d.k && t.type === 'checkbox') F[d.k] = t.checked; if (d.k === 'grp') { F.by = 'moi'; F.off = {}; F.q = {}; F.x = {}; F.x0 = {}; } if (W === 'exp' && ['acc', 'cur'].includes(d.k)) F.deb = ''; if (d.k === 'gq' && !quiE().includes(F.by)) F.by = 'moi';
   if (t.tagName === 'SELECT' || ['sh', 'gq', 'rc'].includes(d.k)) { montrer(); if (!matchMedia('(pointer:coarse)').matches) $(t.id)?.focus(); } // au doigt, redonner le focus rouvrirait la liste
 });
-document.addEventListener('submit', ev => { ev.preventDefault(); if (ev.target.id === 'fAdd') { ajouterFam($('fNew').value); return dessiner(); } if (ev.target.id === 'cAdd') { ajouterCat($('cNew').value); return dessiner(); } if (OK[W] && !OK[W]()) { fermer(); dessiner(); } });
-$('dlg').addEventListener('close', () => { W = F = null; const g = auClose; auClose = null; g?.(); });
+document.addEventListener('submit', ev => { ev.preventDefault(); if (ev.target.id === 'fAdd') { ajouterFam($('fNew').value); return dessiner(); } if (ev.target.id === 'cAdd') { ajouterCat($('cNew').value); return dessiner(); } if (OK[W] && !OK[W]()) finir(); });
+$('dlg').addEventListener('close', () => { W = F = retour = null; const e = $('toast'); if ($('dlg').contains(e)) { const vu = e.matches(':popover-open'); document.body.append(e); if (vu) e.showPopover(); } const g = auClose; auClose = null; g?.(); });
 addEventListener('popstate', () => { if ($('dlg').open) fermer(); aller(location.hash.slice(1) || 'mois', true); });
 const theme = t => t ? document.documentElement.dataset.theme = t : delete document.documentElement.dataset.theme;
 
