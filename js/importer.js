@@ -1,5 +1,6 @@
 // Import du modèle Excel. Le fichier est lu sur l'appareil, il n'est envoyé nulle part.
 import * as C from './calculs.js';
+import { catsDeDepart, SUGGESTIONS } from './donnees.js';
 const tag = (n, t) => [...n.getElementsByTagNameNS('*', t)], xml = t => new DOMParser().parseFromString(t, 'application/xml');
 // Une erreur que l'app sait expliquer
 const refus = t => Object.assign(Error(t), { clair: t });
@@ -81,7 +82,7 @@ export const analyser = (D, { R, d1904 }, auj = C.iso()) => {
   const existe = new Set(C.liste(D, 'e').filter(e => !e.imp).map(e => [e.d, e.amt, e.cur].join('|')));
   const idCat = nom => { const q = C.cle(nom), c = cats.find(x => C.cle(x.n) === q); if (!c && !neuves.has(q)) neuves.set(q, { id: 'c_x' + empreinte(q), n: String(nom).trim().slice(0, 40) }); return c?.id || neuves.get(q).id; };
   const ajoute = (d, amt, cur, cat, shop, n) => {
-    const q = C.cle(cat), c = cats.find(x => C.cle(x.n) === q); if (c?.pro) return 'remboursé par le travail, à ne pas compter';
+    const q = C.cle(cat);
     if (existe.has([d, amt, cur].join('|'))) { deja++; return ''; }
     const t = [d, amt, cur, q, C.cle(shop), C.cle(n)].join('|'), k = vus[t] = (vus[t] || 0) + 1, id = 'e_x' + empreinte(t + '|' + k); if (D[id]) { deja++; return ''; }
     E.push({ id, d, amt, cur, cat: idCat(cat), shop: String(shop ?? '').trim().replace(/\s+/g, ' ').slice(0, 60), n: String(n ?? '').trim().slice(0, 120) }); return '';
@@ -109,14 +110,26 @@ export const analyser = (D, { R, d1904 }, auj = C.iso()) => {
     if (!nom || !Number.isFinite(v) || Math.abs(v) > 1e12 || !cur) { err.push(`Comptes, ligne ${n} : ${!nom ? 'nom manquant' : !cur ? 'devise inconnue' : plein(sv) ? 'solde illisible' : 'solde manquant'}`); continue; }
     if (connus.has(q)) { dejaC.push(nom); continue; } connus.add(q); A.push({ id: 'a_x' + empreinte(q + auj + Object.keys(D).length), n: nom, cur, solde: Math.round(v * 100) / 100, ep: /^(o|y|x|1|v)/.test(C.cle(l[pc.col('epar')])) });
   }
-  if (pb) for (const { l, n } of pb.lignes) { const nom = l[pb.col('cat')], v = l[pb.col('budget')]; if (!plein(nom) || !plein(v)) continue; const a = mt(v), c = cats.find(x => C.cle(x.n) === C.cle(nom)); if (!Number.isFinite(a) || a < 0) err.push(`Catégories, ligne ${n} : budget illisible`); else if (a && !c?.pro) { const id = idCat(nom); if (!B.some(b => b.cat === id)) B.push({ cat: id, amt: a }); } }
+  if (pb) for (const { l, n } of pb.lignes) { const nom = l[pb.col('cat')], v = l[pb.col('budget')]; if (!plein(nom) || !plein(v)) continue; const a = mt(v); if (!Number.isFinite(a) || a < 0) err.push(`Catégories, ligne ${n} : budget illisible`); else if (a) { const id = idCat(nom); if (!B.some(b => b.cat === id)) B.push({ cat: id, amt: a }); } }
   // premier démarrage : il faut au moins le mois en cours ; sinon un mois vide ne sert à rien
   const utile = E.length || M.some(m => m.revs.length), nu = !avant.length && (utile || A.length || B.length);
   if (!utile) { M.sort((a, b) => a.de < b.de ? -1 : 1); M.splice(0, nu ? M.length - 1 : M.length); }
   if (nu && !M.length) { const d = auj.slice(0, 8) + '01'; M.push({ id: 'm_x' + empreinte(d), de: d, revs: [] }); }
   M.sort((a, b) => a.de < b.de ? -1 : 1); while (M.length && !M[0].revs.length && M[1] && M[1].de <= premiere) M.shift();
   let bord = [...avant, ...M].map(m => m.de).sort()[0]; if (E.length && bord) for (let k = 1, b0 = bord; bord > premiere && k < 60; k++) { bord = C.decaler(b0, -k); M.push({ id: 'm_x' + empreinte(bord), de: bord, revs: [] }); }
-  return { E, M, A, B, dejaC, depart: !avant.length, err, deja, neuves: [...neuves.values()] };
+  // les catégories deviennent celles du fichier : les anciennes, jamais utilisées, partent
+  const depart = !avant.length, lc = table(feuille(R, 'categories'), 'cat'), Q = [], garde = new Set([...E.map(e => e.cat), ...B.map(b => b.cat)]);
+  if (lc && (depart || pb)) {
+    const miennes = new Set([...catsDeDepart().map(c => c[1].n), ...SUGGESTIONS].map(C.cle));
+    for (const { l } of lc.lignes) { const nom = l[lc.col('cat')]; if (plein(nom) && !miennes.has(C.cle(nom))) garde.add(idCat(nom)); }
+    for (const e of C.liste(D, 'e')) garde.add(e.cat);
+    for (const m of C.liste(D, 'm')) for (const k in m.plan || {}) if (m.plan[k]) garde.add(k);
+    if (garde.size) { Q.push(...cats.filter(c => !garde.has(c.id))); Q.push(...C.familles(D).filter(g => !cats.some(c => garde.has(c.id) && C.familleDe(D, c.id) === g.id))); }
+  }
+  // une catégorie « hors budget » présente dans le fichier redevient une dépense normale
+  const P = C.liste(D, 's').some(x => x.g === 'pro') ? [] : cats.filter(c => c.pro && [...E, ...B].some(x => x.cat === c.id)).map(c => c.id);
+  const listeCats = [...cats.filter(c => !Q.includes(c)), ...neuves.values()].map(c => c.n);
+  return { E, M, A, B, Q: Q.map(c => ({ id: c.id, n: c.n })), P, listeCats, dejaC, depart, err, deja, neuves: [...neuves.values()] };
 };
 
 /* Le tableau à remplir : le modèle, avec les catégories de l'app dans la liste déroulante */
