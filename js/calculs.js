@@ -102,7 +102,7 @@ export const mouvements = (D, id) => {
   const a = D[id], l = [], c = x => conv(x.amt, x.cur, a.cur, x.r);
   for (const [k, x] of Object.entries(D)) {
     if (k[0] === 'i' && x.acc === id && !x.hs && !x.att && !D[x.m]?.prevu) l.push({ id: k, d: D[x.m]?.de || a.d, v: c(x) });
-    else if (k[0] === 'e' && x.acc === id && x.by === 'moi' && x.d >= a.d) l.push({ id: k, d: x.d, v: -(x.deb ?? c(x)) });
+    else if (k[0] === 'e' && x.acc === id && x.by === 'moi' && !x.hs && x.d >= a.d) l.push({ id: k, d: x.d, v: -(x.deb ?? c(x)) });
     else if (k[0] === 'v' && !x.hs && x.d >= a.d) { if (x.de === id) l.push({ id: k, d: x.d, v: -x.out }); if (x.vers === id) l.push({ id: k, d: x.d, v: x.in }); }
     else if (k[0] === 's' && x.acc === id) l.push({ id: k, d: x.d, v: c(x) * (x.dir === 'in' ? 1 : -1) });
   }
@@ -116,7 +116,7 @@ export const compteDaily = D => { const A = comptes(D), n = A.filter(a => !a.ep)
 export const comptePour = (D, cur) => { const j = compteDaily(D), A = [j, ...comptes(D).filter(a => !a.ep), ...comptes(D)].filter(Boolean); return A.find(a => a.cur === cur && !(a.ep && a.id !== j.id)) || j; };
 // Ce qui est sorti d'un compte pendant un mois, dans la devise du compte
 export const sorties = (D, id, m, M = mois(D)) => { const a = D[id], ici = x => x.d >= a.d && moisDe(M, x.d)?.id === m.id;
-  return somme(liste(D, 'e').filter(e => e.acc === id && e.by === 'moi' && ici(e)).map(e => e.deb ?? conv(e.amt, e.cur, a.cur, e.r))) + somme(liste(D, 'v').filter(v => v.de === id && !v.hs && ici(v)).map(v => v.out)); };
+  return somme(liste(D, 'e').filter(e => e.acc === id && e.by === 'moi' && !e.hs && ici(e)).map(e => e.deb ?? conv(e.amt, e.cur, a.cur, e.r))) + somme(liste(D, 'v').filter(v => v.de === id && !v.hs && ici(v)).map(v => v.out)); };
 
 /* Qui doit quoi : une ligne par groupe et personne, avec un solde par devise.
    Positif = on me doit. Garder chaque devise évite qu'une dette remboursée réapparaisse quand les taux bougent. */
