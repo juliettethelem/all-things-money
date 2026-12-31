@@ -141,7 +141,7 @@ export const dettes = D => {
   const o = {};
   const plus = (g, p, cur, v) => { if (v) { const x = o[g + '|' + p] ??= { g, p, c: {} }; x.c[cur] = (x.c[cur] || 0) + v; } };
   for (const e of liste(D, 'e')) {
-    if (D[e.cat]?.pro) { if (e.by === 'moi') plus('pro', TRAVAIL, e.cur, e.amt); }
+    if (D[e.cat]?.pro) { if (e.by === 'moi' && !(e.imp && D[e.cat].pd)) plus('pro', TRAVAIL, e.cur, e.amt); } // pd : catégorie passée « travail » après coup, les dépenses importées sont supposées réglées
     else if (e.parts) {
       if (e.by === 'moi') { for (const p in e.parts) if (p !== 'moi') plus(e.grp, p, e.cur, e.parts[p]); }
       else plus(e.grp, e.by, e.cur, -(e.parts.moi || 0));

@@ -21,6 +21,7 @@ test('dettes dans plusieurs devises et remboursements', () => {
   D.s_1 = { g: 'g_1', p: 'Léa', dir: 'in', amt: C.arrondi(t, 'MUR'), cur: 'MUR', r, acc: 'a_1', c: C.reglement(l, C.arrondi(t, 'MUR'), 'MUR', r) };
   l = C.dettes(D).find(x => x.p === 'Léa'); assert.deepEqual(l.c, {}); assert.equal(C.totalDette(l, 'MUR', r2), 0);
   let s = C.dettes(D).find(x => x.p === 'Sam'); D.s_2 = { g: 'g_1', p: 'Sam', dir: 'in', amt: 40, cur: 'KES', r, acc: 'a_2', c: C.reglement(s, 40, 'KES', r) }; s = C.dettes(D).find(x => x.p === 'Sam'); assert.ok(Math.abs(s.c.KES - 60) < 1e-9); });
+test('catégorie passée « travail » : les dépenses importées ne sont pas dues', () => { const D = base(); D.e_1 = e({ cat: 'c_p', amt: 80, imp: 1 }); D.e_2 = e({ cat: 'c_p', amt: 20 }); assert.equal(C.dettes(D)[0].c.MUR, 100); D.c_p.pd = 1; assert.equal(C.dettes(D)[0].c.MUR, 20); });
 test('avance du travail remboursée', () => { const D = base(); D.e_1 = e({ cat: 'c_p', amt: 80 }); const x = C.dettes(D)[0]; assert.equal(x.g, 'pro'); assert.deepEqual(C.reglement(x, 80, 'MUR', r), { MUR: 80 }); });
 test('magasins sans doublon', () => { const D = base(); D.e_1 = e({ shop: 'Supermarché' }); assert.equal(C.magasinConnu(D, '  supermarche '), 'Supermarché'); assert.equal(C.magasinConnu(D, 'Jumbo'), 'Jumbo'); });
 test('moyennes des mois précédents', () => { const D = base(); D.m_2 = { de: '2027-01-24', cur: 'KES', r, plan: {} }; D.e_1 = e({ amt: 50 }); assert.ok(Math.abs(C.moyennes(D, C.mois(D)[1]).c_a - 140) < 1e-9); });

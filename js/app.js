@@ -48,7 +48,7 @@ const V = {
     <h2>Ou démarrer avec Excel</h2><p class="note">Remplis un tableau avec tes comptes, tes dépenses de l’année, tes paies et ton budget. L’app démarre sur cette base.</p><div class="fin"><button class="wide" data-a="tableau">Télécharger le tableau à remplir</button><button class="wide" data-a="importer">Importer mon tableau Excel</button>${XLSX}</div>`,
   mois() {
     const L = M(), m = moisVu(), i = L.findIndex(x => x.id === m.id), prev = !!m.prevu, dernier = i === L.length - 1, a = C.bilan(D, m, base(), L), w = a.reste < -.5 ? 100 : a.prevu ? Math.max(0, Math.min(100, a.reste / a.prevu * 100)) : 0, B = v => f(v, base()), E = C.depensesDe(D, m, L);
-    const rang = c => rangCat(c, a), fini = !dernier && !prev, du = dernier ? C.somme(onMeDoit().map(x => x.v)) : 0, rb = dernier ? rembourse(m, L) : 0, enc = a.encaisse + rb, tot = a.revenus + rb + du, but = fini ? a.encaisse - a.depense : tot - a.prevu, rest = but - a.mis; // mois fini : seul l'argent vraiment reçu compte
+    const rang = c => rangCat(c, a), fini = !dernier && !prev, du = dernier ? C.somme(onMeDoit().map(x => x.v)) : 0, rb = dernier ? rembourse(m, L) : 0, enc = a.encaisse + rb, tot = a.revenus + rb + du, but = fini ? a.encaisse - a.depense : tot - (dernier ? travail(m, L) : 0) - a.prevu, rest = but - a.mis; // mois fini : seul l'argent vraiment reçu compte
     const cats = C.categories(D, true).filter(c => (!c.off || a.cats[c.id]) && !C.familleDe(D, c.id)), fam = C.familles(D).filter(c => enfants(c.id, a).length), q = cats.filter(c => !c.fix && !c.pro).sort((x, y) => (a.cats[y.id] || 0) - (a.cats[x.id] || 0) || x.o - y.o), fix = cats.filter(c => c.fix && !c.pro), pro = cats.filter(c => c.pro);
     return `<header>${bocal('m')}${logo('MONEY')}<button class="ic" data-go="reglages" aria-label="Réglages">${ic('reg')}</button></header>
     ${navMois()}${prev ? '<p class="note" style="text-align:center">Préparé à l’avance. Il commencera quand tu toucheras « J’ai reçu ma paie ».</p>' : ''}
@@ -58,7 +58,7 @@ const V = {
     <button data-a="epargner" ${prev ? 'disabled' : ''}><b>Épargne</b><span><small>${fini ? 'Épargné' : 'Déjà épargné'}</small>${B(a.mis)}</span><span class="${(fini ? rest : but) < -.5 ? 'non' : ''}"><small>${fini ? 'Restant' : 'Prévu'}</small>${B(fini ? rest : but)}</span><span class="bar"><i style="width:${but > 0 ? Math.max(0, Math.min(100, a.mis / but * 100)) : a.mis > 0 ? 100 : 0}%"></i></span><small>${fini ? B(but) + ' en tout' : rest > .5 ? `Encore ${B(rest)} à épargner` : rest < -.5 ? `${B(-rest)} de trop` : 'Objectif atteint'}</small></button></div>
     <div class="two" style="margin-top:18px;${dernier ? '' : 'grid-template-columns:1fr'}"><button data-go="preparer">Modifier le budget</button>${dernier ? '<button class="solid" data-a="paie">J’ai reçu ma paie</button>' : ''}</div>
     ${fam.map(c => `<h2>${esc(c.n)}</h2><ul class="card">${enfants(c.id, a).map(rang).join('')}</ul>`).join('')}${q.length ? `<h2>Au quotidien</h2><ul class="card">${q.map(rang).join('')}</ul>` : ''}${fix.length ? `<h2>Charges fixes</h2><ul class="card">${fix.map(rang).join('')}</ul>` : ''}
-    ${pro.length ? `<h2>Hors budget</h2><ul class="card">${pro.map(c => `<li><button class="l" data-cat="${c.id}"><span><b>${esc(c.n)}</b><small>Avancé ce mois, à te faire rembourser</small></span><span class="r">${B(C.somme(E.filter(e => e.cat === c.id).map(e => C.conv(e.amt, e.cur, base(), e.r))))}</span></button></li>`).join('')}</ul>` : ''}
+    ${pro.length ? `<h2>Avancé pour le travail</h2><ul class="card">${pro.map(c => `<li><button class="l" data-cat="${c.id}"><span><b>${esc(c.n)}</b><small>Sorti de ton compte, à te faire rembourser</small></span><span class="r">${B(C.somme(E.filter(e => e.cat === c.id).map(e => C.conv(e.amt, e.cur, base(), e.r))))}</span></button></li>`).join('')}</ul>` : ''}
     ${prev ? '' : `<div class="h"><h2><button class="pli" data-a="plier" aria-expanded="${!plie}">Dernières dépenses${ic(plie ? 'bas' : 'haut')}</button></h2><button data-tout>Tout voir</button></div>${plie ? '' : listeE(E, 8)}`}`;
   },
   preparer() {
@@ -115,7 +115,7 @@ const V = {
   categories() {
     const fl = (id, j, l, nom) => l.length > 1 ? `<span class="fl"><button class="ic" data-haut="${id}" aria-label="Monter ${esc(nom)}" ${j ? '' : 'disabled'}>${ic('haut')}</button><button class="ic" data-bas="${id}" aria-label="Descendre ${esc(nom)}" ${j < l.length - 1 ? '' : 'disabled'}>${ic('bas')}</button></span>` : '';
     const L = C.categories(D), G = C.familles(D), sug = N.SUGGESTIONS.filter(n => !L.some(c => C.cle(c.n) === C.cle(n)));
-    const li = (c, j, l) => `<li class="ce"><input id="n-${c.id}" data-cn="${c.id}" maxlength="40" aria-label="Nom de la catégorie" value="${esc(c.n)}">${c.pro ? '<small>Hors budget</small>' : `<label><input id="f-${c.id}" type="checkbox" data-cf="${c.id}"${c.fix ? ' checked' : ''}>Fixe</label>`}<button class="ic" data-cx="${c.id}" aria-label="Supprimer ${esc(c.n)}">${ic('x')}</button>${G.length && !c.pro ? `<select id="r-${c.id}" data-cp="${c.id}" class="ds" aria-label="Regroupement de ${esc(c.n)}">${opts([['', 'Sans regroupement'], ...G.map(g => [g.id, 'Dans ' + g.n])], C.familleDe(D, c.id))}</select>` : ''}${C.familleDe(D, c.id) ? fl(c.id, j, l, c.n) : ''}</li>`;
+    const li = (c, j, l) => `<li class="ce"><input id="n-${c.id}" data-cn="${c.id}" maxlength="40" aria-label="Nom de la catégorie" value="${esc(c.n)}">${c.pro ? '<small>Travail</small>' : `<label><input id="f-${c.id}" type="checkbox" data-cf="${c.id}"${c.fix ? ' checked' : ''}>Fixe</label>`}<button class="ic" data-cx="${c.id}" aria-label="Supprimer ${esc(c.n)}">${ic('x')}</button>${`<select id="r-${c.id}" data-cp="${c.id}" class="ds" aria-label="Regroupement de ${esc(c.n)}">${opts([['', 'Sans regroupement'], ...G.map(g => [g.id, 'Dans ' + g.n]), ['pro', 'Remboursé par mon travail']], c.pro ? 'pro' : C.familleDe(D, c.id))}</select>`}${C.familleDe(D, c.id) ? fl(c.id, j, l, c.n) : ''}</li>`;
     const form = (id, t) => `<form id="${id}Add" class="amt" style="grid-template-columns:minmax(0,1fr) auto"><input id="${id}New" maxlength="40" style="font-size:16px;min-height:46px;font-weight:400" placeholder="${t}" aria-label="${t}"><button class="solid">Ajouter</button></form>`;
     return tete('Mes catégories', 'reglages') + `<p class="note" style="margin:0 0 12px">Touche un nom pour le changer. « Fixe » : à payer chaque mois. Les flèches changent l’ordre.</p>
     ${G.map((g, j) => { const l = L.filter(c => C.familleDe(D, c.id) === g.id); return `<div class="famT"><input id="n-${g.id}" data-cn="${g.id}" maxlength="40" aria-label="Nom du regroupement" value="${esc(g.n)}"><button class="ic" data-fx="${g.id}" aria-label="Supprimer le regroupement ${esc(g.n)}">${ic('x')}</button>${fl(g.id, j, G, g.n)}</div>${l.length ? `<ul class="card">${l.map(li).join('')}</ul>` : '<p class="note">Vide. Choisis ce regroupement sous une catégorie pour l’y ranger.</p>'}`; }).join('')}
@@ -136,7 +136,7 @@ const sansDev = t => t.replace(/\u00a0[A-Z]+$/, '');
 const rondCompte = (m, a) => {
   const c = C.compteDaily(D); if (!c) return '<p class="note">Ajoute un compte pour voir ce qu’il te reste.</p>';
   const v = C.solde(D, c.id), out = Math.max(0, C.sorties(D, c.id, m)), w = v < 0 ? 100 : v ? v / (v + out) * 100 : 0, B = x => f(x, base());
-  return `<button class="rond" data-a="daily" style="--w:${w}%${v < 0 ? ';--c:var(--haut)' : ''}"><span><small>${v < 0 ? 'À découvert de' : 'Il te reste'}</small><b>${sansDev(f(Math.abs(v), c.cur))}</b><small>${c.cur}${c.cur !== base() ? `, soit ${b(Math.abs(v), c.cur)}` : ''}</small><small class="nomC">${esc(c.n)}</small></span></button><p class="dep">Budget : ${B(a.depense)} dépensés sur ${B(a.prevu)}${a.reste < -.5 ? `<br><span class="non">Dépassé de ${B(-a.reste)}</span>` : ''}</p>`;
+  return `<button class="rond" data-a="daily" style="--w:${w}%${v < 0 ? ';--c:var(--haut)' : ''}"><span><small>${v < 0 ? 'À découvert de' : 'Il te reste'}</small><b>${sansDev(f(Math.abs(v), c.cur))}</b><small>${c.cur}${c.cur !== base() ? `, soit ${b(Math.abs(v), c.cur)}` : ''}</small><small class="nomC">${esc(c.n)}</small></span></button><p class="dep">Budget : ${B(a.depense)} dépensés sur ${B(a.prevu)}${a.reste < -.5 ? `<br><span class="non">Dépassé de ${B(-a.reste)}</span>` : ''}${a.avance > .5 ? `<br>Plus ${B(a.avance)} avancés pour le travail` : ''}</p>`;
 };
 // Les flèches mènent aux mois voisins ; aux deux bouts, elles proposent d'en ajouter un
 const navMois = () => {
@@ -186,6 +186,8 @@ const onMeDoit = () => C.dettes(D).map(x => ({ ...x, v: C.totalDette(x, base(), 
 // Ce qu'on m'a déjà remboursé dans le mois : passe de « À venir » à « Encaissés », pour que le total ne bouge pas
 const recusDe = (m, L = M()) => C.liste(D, 's').filter(x => x.dir === 'in' && C.moisDe(L, x.d)?.id === m.id);
 const rembourse = (m, L) => C.somme(recusDe(m, L).map(x => C.conv(x.amt, x.cur, base(), x.r)));
+// Travail : ce qu'il me doit et ce qu'il m'a remboursé ce mois. Ce n'est pas un gain, l'argent est d'abord sorti de mon compte.
+const travail = (m, L) => C.somme(onMeDoit().filter(x => x.g === 'pro').map(x => x.v)) + C.somme(recusDe(m, L).filter(x => x.g === 'pro').map(x => C.conv(x.amt, x.cur, base(), x.r)));
 // Une ligne de budget
 const rangCat = (c, a) => {
   const B = v => f(v, base()), s = a.cats[c.id] || 0, p = a.plan[c.id] || 0, o = a.prevu > 0 && s > p + .5;
@@ -231,7 +233,7 @@ const fen = {
     const a = D[F.acc], sh = F.sh && !pro();
     return haut(F.id ? 'Modifier la dépense' : 'Nouvelle dépense') + montant(true) + `<p class="note" id="eq"></p>
     ${ch('Magasin', inp('shop', 'placeholder="Où as-tu payé ?" autocomplete="off" maxlength="60"'))}<div class="chips" id="sg" style="margin-top:8px"></div>
-    ${ch('Catégorie', sel('cat', optCat(C.categories(D, true).filter(c => !c.off || c.id === F.cat), F.cat)))}${pro() ? '<p class="note">Hors budget : elle s’ajoute à ce que ton travail te doit.</p>' : ''}
+    ${ch('Catégorie', sel('cat', optCat(C.categories(D, true).filter(c => !c.off || c.id === F.cat), F.cat)))}${pro() ? '<p class="note">Elle sort de ton compte et s’ajoute à ce que ton travail te doit. Une fois remboursée, tu reviens à 0.</p>' : ''}
     <div class="two">${ch('Note', inp('n', 'placeholder="Facultatif" autocomplete="off" maxlength="120"'))}${ch('Date', inp('d', `type="date" max="${C.iso()}"`))}</div>
     ${pro() ? '' : bascule('sh', 'Dépense partagée')}
     ${sh ? `${ch('Groupe', sel('grp', opts([...C.groupes(D, true).filter(g => !g.off || g.id === F.grp).map(g => [g.id, g.n]), ['', 'Nouveau groupe…']], F.grp)))}${F.grp ? '' : ch('Nom du groupe', inp('gn', 'placeholder="Coloc, week-end" maxlength="40"')) + ch('Avec qui, séparé par des virgules', inp('gq', 'placeholder="Léa, Sam" autocomplete="off"'))}
@@ -424,7 +426,7 @@ const actions = {
   },
   mettre() {
     const A = C.comptes(D), e = A.filter(a => a.ep), n = A.filter(a => !a.ep); if (!e.length) return toast('Ajoute d’abord un compte d’épargne'); if (!n.length) return toast('Ajoute d’abord un compte courant');
-    const L = M(), m = moisVu(), s = L[L.findIndex(x => x.id === m.id) + 1], j = C.compteDaily(D), de = [j, ...n].find(a => a && !a.ep && a.cur === m.cur) || n[0], q = C.bilan(D, m, de.cur), reste = C.arrondi(q.epargne - q.mis + (m.id === L.at(-1).id ? C.conv(C.somme(onMeDoit().map(x => x.v)) + rembourse(m, L), base(), de.cur, R()) : 0), de.cur);
+    const L = M(), m = moisVu(), s = L[L.findIndex(x => x.id === m.id) + 1], j = C.compteDaily(D), de = [j, ...n].find(a => a && !a.ep && a.cur === m.cur) || n[0], q = C.bilan(D, m, de.cur), reste = C.arrondi(q.epargne - q.mis + (m.id === L.at(-1).id ? C.conv(C.somme(onMeDoit().map(x => x.v)) + rembourse(m, L) - travail(m, L), base(), de.cur, R()) : 0), de.cur);
     ouvrir('vir', { ep: true, de: de.id, vers: e[0].id, amt: reste > 0 ? champ(reste) : '', d: s ? C.veille(s.de) : C.iso() });
   },
   moy() { const m = moisVu(), q = C.moyennes(D, m), plan = { ...m.plan }; for (const c of C.categories(D)) if (!c.pro && q[c.id]) plan[c.id] = C.arrondi(q[c.id], m.cur); const avant = brut(m.id); N.poser(m.id, { ...avant, plan }); dessiner(); toast('Moyennes appliquées', () => { N.poser(m.id, avant); dessiner(); }); },
@@ -484,7 +486,10 @@ document.addEventListener('change', async ev => {
   if (t.id === 'pDe' || t.id === 'pA') { const L = M(), [x, y] = periode(L), v = L.findIndex(m => m.id === t.value), [p, q] = t.id === 'pDe' ? [v, Math.max(v, y)] : [Math.min(x, v), v]; pDe = L[p].id; pA = q === L.length - 1 ? '' : L[q].id; sv = null; return dessiner(); }
   if (t.id === 'catG') { catG = t.value; return dessiner(); }
   if (d.cn) { const n = t.value.trim(); if (n) N.poser(d.cn, { ...D[d.cn], n }); else t.value = D[d.cn].n; return; }
-  if (d.cp) { N.poser(d.cp, { ...D[d.cp], p: t.value || undefined }); document.activeElement?.blur(); return dessiner(); }
+  if (d.cp) {
+    const c = brut(d.cp), versPro = t.value === 'pro';
+    if (c.pro && !versPro && C.liste(D, 's').some(s => s.g === 'pro') && C.liste(D, 'e').some(e => e.cat === d.cp)) { toast('Ton travail t’a déjà remboursé : supprime d’abord ces remboursements dans Partagé'); return dessiner(); }
+    N.poser(d.cp, versPro ? { ...c, p: undefined, fix: false, pro: true, pd: Date.now() } : { ...c, p: t.value || undefined, pro: false, pd: undefined }); document.activeElement?.blur(); return dessiner(); }
   if (d.cf) return void N.poser(d.cf, { ...D[d.cf], fix: t.checked });
   if (d.mg) { const n = t.value.trim().replace(/\s+/g, ' '); if (!n || n === d.mg) { t.value = d.mg; return; } const autre = C.magasins(D).find(x => x !== d.mg && C.cle(x) === C.cle(n)) || n; N.poserTout(C.liste(D, 'e').filter(e => e.shop === d.mg).map(e => [e.id, { ...D[e.id], shop: autre }])); dessiner(); return toast('Magasin mis à jour'); }
   if (t.id === 'xlsx') { const x = t.files[0]; if (!x) return; let r; try { r = analyser(D, await lireXlsx(await x.arrayBuffer())); } catch (e) { console.warn(e); return ouvrir('impKo', { nom: x.name, t: e.clair || 'Une erreur inattendue s’est produite.', d: e.clair ? '' : `${e.name} : ${e.message}` }); } finally { t.value = ''; } return ouvrir('imp', { x: r }); }
