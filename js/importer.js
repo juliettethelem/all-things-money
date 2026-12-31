@@ -79,12 +79,12 @@ const trouver = R => {
 export const analyser = (D, { R, d1904 }, auj = C.iso()) => {
   const E = [], M = [], err = [], neuves = new Map, vus = {}, cats = C.categories(D), deps = trouver(R); let deja = 0;
   const existe = new Set(C.liste(D, 'e').filter(e => !e.imp).map(e => [e.d, e.amt, e.cur].join('|')));
+  const idCat = nom => { const q = C.cle(nom), c = cats.find(x => C.cle(x.n) === q); if (!c && !neuves.has(q)) neuves.set(q, { id: 'c_x' + empreinte(q), n: String(nom).trim().slice(0, 40) }); return c?.id || neuves.get(q).id; };
   const ajoute = (d, amt, cur, cat, shop, n) => {
     const q = C.cle(cat), c = cats.find(x => C.cle(x.n) === q); if (c?.pro) return 'remboursé par le travail, à ne pas compter';
     if (existe.has([d, amt, cur].join('|'))) { deja++; return ''; }
     const t = [d, amt, cur, q, C.cle(shop), C.cle(n)].join('|'), k = vus[t] = (vus[t] || 0) + 1, id = 'e_x' + empreinte(t + '|' + k); if (D[id]) { deja++; return ''; }
-    if (!c && !neuves.has(q)) neuves.set(q, { id: 'c_x' + empreinte(q), n: String(cat).trim().slice(0, 40) });
-    E.push({ id, d, amt, cur, cat: c?.id || neuves.get(q).id, shop: String(shop ?? '').trim().replace(/\s+/g, ' ').slice(0, 60), n: String(n ?? '').trim().slice(0, 120) }); return '';
+    E.push({ id, d, amt, cur, cat: idCat(cat), shop: String(shop ?? '').trim().replace(/\s+/g, ' ').slice(0, 60), n: String(n ?? '').trim().slice(0, 120) }); return '';
   };
   for (const dep of deps) { const c = Object.fromEntries(['date', 'montant', 'devise', 'cat', 'mag', 'note'].map(k => [k, dep.col(k)]));
   for (const { l, n } of dep.lignes) {
@@ -96,12 +96,27 @@ export const analyser = (D, { R, d1904 }, auj = C.iso()) => {
   // mois de paie : ceux du fichier, puis de quoi couvrir la dépense la plus ancienne
   const avant = C.mois(D), proche = d => [...avant, ...M].find(m => Math.abs(new Date(m.de) - new Date(d)) < 12 * 864e5), pm = table(feuille(R, 'mois'), 'date');
   const premiere = E.reduce((a, e) => e.d < a ? e.d : a, '9999');
-  if (pm) for (const { l, n } of pm.lignes) { const v = l[pm.col('date')]; if (!plein(v)) continue; const d = jour(v, d1904), rv = l[pm.col('rev')], a = plein(rv) ? mt(rv) : 0, cur = devise(l[pm.col('devise')]); if (!d || d > auj || d < '2024-03-02' || !Number.isFinite(a) || !cur) { err.push(`Mois, ligne ${n} : date, montant ou devise illisible`); continue; } if (proche(d)) { if (a) err.push(`Mois, ligne ${n} : ce mois existe déjà dans l’app, revenu non repris`); continue; } M.push({ id: 'm_x' + empreinte(d), de: d, rev: a, cur }); }
-  if (!E.length && !M.some(m => m.rev)) M.length = 0;
-  // sans rien de plus ancien ni dépense, un mois vide ne sert à rien
-  M.sort((a, b) => a.de < b.de ? -1 : 1); while (M.length && !M[0].rev && M[1] && M[1].de <= premiere) M.shift();
-  let bord = [...avant, ...M].map(m => m.de).sort()[0]; if (E.length && bord) for (let k = 1, b0 = bord; bord > premiere && k < 60; k++) { bord = C.decaler(b0, -k); M.push({ id: 'm_x' + empreinte(bord), de: bord, rev: 0, cur: 'MUR' }); }
-  return { E, M, err, deja, neuves: [...neuves.values()] };
+  if (pm) for (const { l, n } of pm.lignes) {
+    const v = l[pm.col('date')]; if (!plein(v)) continue; const d = jour(v, d1904), rv = l[pm.col('rev')], a = plein(rv) ? mt(rv) : 0, cur = devise(l[pm.col('devise')]);
+    if (!d || d < '2024-03-02' || !Number.isFinite(a) || !cur) { err.push(`Mois, ligne ${n} : date, montant ou devise illisible`); continue; } if (d > auj) { if (a) err.push(`Mois, ligne ${n} : paie pas encore reçue`); continue; }
+    let m = proche(d); if (m && !M.includes(m)) { if (a) err.push(`Mois, ligne ${n} : ce mois existe déjà dans l’app, revenu non repris`); continue; }
+    if (!m) M.push(m = { id: 'm_x' + empreinte(d), de: d, revs: [] }); if (a) m.revs.push({ amt: Math.round(a * 100) / 100, cur });
+  }
+  // la situation de départ : comptes avec leur solde du jour, budget du mois en cours
+  const A = [], B = [], connus = new Set(C.comptes(D).map(c => C.cle(c.n))), dejaC = [], pc = table(feuille(R, 'comptes'), 'compte', 'solde'), pb = table(feuille(R, 'categories'), 'cat', 'budget');
+  if (pc) for (const { l, n } of pc.lignes) {
+    const nom = String(l[pc.col('compte')] ?? '').trim().slice(0, 40), sv = l[pc.col('solde')], q = C.cle(nom), v = plein(sv) ? mt(sv) : NaN, cur = devise(l[pc.col('devise')]); if (!nom && !plein(sv)) continue;
+    if (!nom || !Number.isFinite(v) || Math.abs(v) > 1e12 || !cur) { err.push(`Comptes, ligne ${n} : ${!nom ? 'nom manquant' : !cur ? 'devise inconnue' : plein(sv) ? 'solde illisible' : 'solde manquant'}`); continue; }
+    if (connus.has(q)) { dejaC.push(nom); continue; } connus.add(q); A.push({ id: 'a_x' + empreinte(q + auj + Object.keys(D).length), n: nom, cur, solde: Math.round(v * 100) / 100, ep: /^(o|y|x|1|v)/.test(C.cle(l[pc.col('epar')])) });
+  }
+  if (pb) for (const { l, n } of pb.lignes) { const nom = l[pb.col('cat')], v = l[pb.col('budget')]; if (!plein(nom) || !plein(v)) continue; const a = mt(v), c = cats.find(x => C.cle(x.n) === C.cle(nom)); if (!Number.isFinite(a) || a < 0) err.push(`Catégories, ligne ${n} : budget illisible`); else if (a && !c?.pro) { const id = idCat(nom); if (!B.some(b => b.cat === id)) B.push({ cat: id, amt: a }); } }
+  // premier démarrage : il faut au moins le mois en cours ; sinon un mois vide ne sert à rien
+  const utile = E.length || M.some(m => m.revs.length), nu = !avant.length && (utile || A.length || B.length);
+  if (!utile) { M.sort((a, b) => a.de < b.de ? -1 : 1); M.splice(0, nu ? M.length - 1 : M.length); }
+  if (nu && !M.length) { const d = auj.slice(0, 8) + '01'; M.push({ id: 'm_x' + empreinte(d), de: d, revs: [] }); }
+  M.sort((a, b) => a.de < b.de ? -1 : 1); while (M.length && !M[0].revs.length && M[1] && M[1].de <= premiere) M.shift();
+  let bord = [...avant, ...M].map(m => m.de).sort()[0]; if (E.length && bord) for (let k = 1, b0 = bord; bord > premiere && k < 60; k++) { bord = C.decaler(b0, -k); M.push({ id: 'm_x' + empreinte(bord), de: bord, revs: [] }); }
+  return { E, M, A, B, dejaC, depart: !avant.length, err, deja, neuves: [...neuves.values()] };
 };
 
 /* Le tableau à remplir : le modèle, avec les catégories de l'app dans la liste déroulante */
