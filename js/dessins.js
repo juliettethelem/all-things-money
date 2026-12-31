@@ -1,7 +1,7 @@
 const I = {
   mois: '<path d="M3 11l9-7 9 7v9H3z"/>', partage: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2.300.8 3.500 2.800 3.500 5.500"/>',
   comptes: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M15 15h3"/>', stats: '<path d="M5 20v-7M12 20V5M19 20v-10"/>', plus: '<path d="M12 5v14M5 12h14"/>',
-  reg: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/>', ret: '<path d="M14 5l-7 7 7 7"/>', suiv: '<path d="M10 5l7 7-7 7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>' };
+  reg: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/>', ret: '<path d="M14 5l-7 7 7 7"/>', suiv: '<path d="M10 5l7 7-7 7"/>', haut: '<path d="M6 15l6-6 6 6"/>', bas: '<path d="M6 9l6 6 6-6"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>' };
 export const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
 const piece = (x, y) => `<circle cx="${x}" cy="${y}" r="11" fill="#ecbf82"/><circle cx="${x}" cy="${y}" r="6.800" fill="none" stroke="#d6a067" stroke-width="2.500"/>`;
 // Le bocal. Les couleurs passent par des styles pour suivre le mode nuit ; « fixe » sert aux icônes.

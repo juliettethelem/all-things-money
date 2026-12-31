@@ -79,3 +79,5 @@ button.rond{padding:0;font-weight:400}.rond>span{width:194px;aspect-ratio:1;bord
 .dl{display:flex;align-items:center}.dl .l{flex:1;min-width:0;width:auto}.dl .ic{background:none;color:var(--soft);margin-inline-end:-12px}.dl .ic svg{width:17px;height:17px}
 .rouge{background:var(--non);color:var(--bg)}
 *,::backdrop{touch-action:manipulation}
+:root{--g1:light-dark(#1f7c50,#3f9a70);--g2:light-dark(#c77a2a,#c98a3f)}.mois i.g1,.leg i.g1{background:var(--g1)}.mois i.g2,.leg i.g2{background:var(--g2)}.leg{flex-wrap:wrap;gap:2px 16px;margin-top:4px}.leg b{color:var(--ink)}
+.fl{display:flex;gap:4px}.fl .ic{background:none;color:var(--soft)}.fl .ic:disabled{opacity:.25}.famT{grid-template-columns:minmax(0,1fr) 44px auto}.famT .fl{grid-column:3}.ce .ds:has(+.fl){grid-column:1}.ce .fl{grid-column:2/-1;justify-self:end}
