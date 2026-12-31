@@ -82,9 +82,9 @@ export const bilan = (D, m, vers = m.cur, M) => {
   // mis de côté : virements vers un compte d'épargne (ep), moins ce qui en ressort
   let mis = 0; const L = M || mois(D);
   if (!m.prevu) for (const v of liste(D, 'v')) if (moisDe(L, v.d)?.id === m.id) { const a = D[v.de], z = D[v.vers], r = v.r || m.r; if (z?.ep && !a?.ep) mis += conv(v.in, z.cur, vers, r); else if (a?.ep && !z?.ep) mis -= conv(v.out, a.cur, vers, r); }
-  // rep : reste du mois d'avant, déjà compté dans ses revenus. Dans un mois préparé, rien n'est dépensé : on part du budget.
+  // rep : reste du mois d'avant, déjà compté dans ses revenus
   const report = rev(I.filter(i => i.rep)), revenus = rev(I), prevu = somme(Object.values(plan)), depense = somme(Object.values(cats));
-  return { revenus, encaisse, avenir: revenus - encaisse, mis, prevu, depense, reste: prevu - depense, epargne: revenus - (m.prevu ? prevu : depense) - mis, report, plan, cats, shops, devs, sansMagasin, avance };
+  return { revenus, encaisse, avenir: revenus - encaisse, mis, prevu, depense, reste: prevu - depense, epargne: revenus - prevu, report, plan, cats, shops, devs, sansMagasin, avance };
 };
 
 // Virements du mois qui touchent l'épargne : v = montant signé, dans la devise du compte d'épargne
