@@ -1,22 +1,54 @@
 // Import du modèle Excel. Le fichier est lu sur l'appareil, il n'est envoyé nulle part.
 import * as C from './calculs.js';
 const tag = (n, t) => [...n.getElementsByTagNameNS('*', t)], xml = t => new DOMParser().parseFromString(t, 'application/xml');
+// Une erreur que l'app sait expliquer
+const refus = t => Object.assign(Error(t), { clair: t });
+// Décompression faite ici, pour ne pas dépendre du navigateur
+const LB = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258], LX = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+const DB = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577], DX = DB.map((_, i) => i < 2 ? 0 : (i >> 1) - 1), ORD = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+export const degonfler = (o, taille) => {
+  const s = new Uint8Array(taille); let n = 0, p = 0, b = 0, k = 0;
+  const bits = q => { while (k < q) { if (p >= o.length) throw refus('Le fichier est abîmé ou incomplet.'); b |= o[p++] << k; k += 8; } const r = b & ((1 << q) - 1); b >>>= q; k -= q; return r; };
+  const arbre = L => { const c = new Uint16Array(16), d = new Uint16Array(16), y = []; for (const l of L) if (l) c[l]++; for (let i = 1; i < 16; i++) d[i] = d[i - 1] + c[i - 1]; L.forEach((l, i) => { if (l) y[d[l]++] = i; }); return { c, y }; };
+  const lit = a => { let code = 0, un = 0, i = 0; for (let l = 1; l < 16; l++) { code |= bits(1); const c = a.c[l]; if (code - c < un) return a.y[i + code - un]; i += c; un = (un + c) << 1; code <<= 1; } throw refus('Le fichier est abîmé ou incomplet.'); };
+  for (let fin = 0; !fin;) {
+    fin = bits(1); const t = bits(2); let A, B;
+    if (!t) { b = k = 0; const l = o[p] | o[p + 1] << 8; p += 4; s.set(o.subarray(p, p + l), n); p += l; n += l; continue; }
+    if (t === 1) { A = arbre(Array.from({ length: 288 }, (_, i) => i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8)); B = arbre(Array(30).fill(5)); }
+    else { const h = bits(5) + 257, d = bits(5) + 1, c = bits(4) + 4, q = Array(19).fill(0), L = []; for (let i = 0; i < c; i++) q[ORD[i]] = bits(3); const a = arbre(q); while (L.length < h + d) { const x = lit(a); if (x < 16) L.push(x); else { const v = x === 16 ? L.at(-1) : 0; for (let r = x === 16 ? 3 + bits(2) : x === 17 ? 3 + bits(3) : 11 + bits(7); r; r--) L.push(v); } } A = arbre(L.slice(0, h)); B = arbre(L.slice(h)); }
+    for (let x; (x = lit(A)) !== 256;) if (x < 256) s[n++] = x; else { const l = LB[x - 257] + bits(LX[x - 257]), y = lit(B), d = DB[y] + bits(DX[y]); for (let i = 0; i < l; i++, n++) s[n] = s[n - d]; }
+  }
+  return s;
+};
 const ouvrirZip = tampon => {
   const o = new Uint8Array(tampon), v = new DataView(tampon), txt = new TextDecoder(); let fin = o.length - 22;
-  while (fin >= 0 && v.getUint32(fin, true) !== 0x06054b50) fin--; if (fin < 0) throw Error('pas un fichier Excel');
+  while (fin >= 0 && v.getUint32(fin, true) !== 0x06054b50) fin--; if (fin < 0) throw refus('Ce n’est pas un fichier Excel (.xlsx).');
   const F = {}; let p = v.getUint32(fin + 16, true);
   for (let i = v.getUint16(fin + 10, true); i > 0; i--) { const n = v.getUint16(p + 28, true); F[txt.decode(o.subarray(p + 46, p + 46 + n))] = { m: v.getUint16(p + 10, true), t: v.getUint32(p + 20, true), g: v.getUint32(p + 24, true), d: v.getUint32(p + 42, true) }; p += 46 + n + v.getUint16(p + 30, true) + v.getUint16(p + 32, true); }
-  const lire = async nom => { const f = F[nom]; if (!f) return ''; if (f.g > 3e7) throw Error('fichier trop gros'); const d = f.d + 30 + v.getUint16(f.d + 26, true) + v.getUint16(f.d + 28, true), b = o.subarray(d, d + f.t); return f.m ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : txt.decode(b); };
+  const lire = async nom => { const f = F[nom]; if (!f) return ''; if (f.g > 3e7) throw refus('Le fichier est trop gros.'); const d = f.d + 30 + v.getUint16(f.d + 26, true) + v.getUint16(f.d + 28, true), b = o.subarray(d, d + f.t); return txt.decode(f.m ? degonfler(b, f.g) : b); };
   return { noms: Object.keys(F), lire };
 };
+const lireCsv = tampon => {
+  let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(tampon); } catch { t = new TextDecoder('windows-1252').decode(tampon); }
+  const tete = t.split(/\r?\n/).find(l => /date/i.test(l) && /montant/i.test(l)); if (!tete) throw refus('Ce n’est pas un fichier Excel (.xlsx).');
+  const sep = [';', '\t', ','].sort((a, b) => tete.split(b).length - tete.split(a).length)[0], L = [[]]; let c = '', q = false;
+  for (let i = 0; i < t.length; i++) { const x = t[i]; if (q) { if (x !== '"') c += x; else if (t[i + 1] === '"') { c += x; i++; } else q = false; } else if (x === '"') q = true; else if (x === sep || x === '\n') { L.at(-1).push(c.trim()); c = ''; if (x === '\n') L.push([]); } else c += x; }
+  L.at(-1).push(c.trim()); return { R: { depenses: L }, d1904: false };
+};
 export const lireXlsx = async tampon => {
-  const { lire } = ouvrirZip(tampon);
+  const debut = new Uint8Array(tampon, 0, Math.min(8, tampon.byteLength));
+  if (!debut.length) throw refus('Le fichier est vide. S’il est dans iCloud, ouvre-le une fois dans Fichiers, puis réessaie.');
+  if (debut[0] === 0xd0 && debut[1] === 0xcf) throw refus('C’est un ancien fichier Excel (.xls) ou un fichier avec mot de passe. Enregistre-le en .xlsx, sans mot de passe.');
+  if (debut[0] !== 80 || debut[1] !== 75) return lireCsv(tampon);
+  const { noms, lire } = ouvrirZip(tampon);
+  if (noms.some(n => /\.iwa$|^Index\.zip$/i.test(n))) throw refus('C’est un fichier Numbers. Dans Numbers, touche les trois points, puis Exporter, Excel. Choisis ensuite ce nouveau fichier ici.');
+  if (!noms.includes('xl/workbook.xml')) throw refus('Ce n’est pas un fichier Excel (.xlsx).');
   const cl = xml(await lire('xl/workbook.xml')), liens = Object.fromEntries(tag(xml(await lire('xl/_rels/workbook.xml.rels')), 'Relationship').map(r => [r.getAttribute('Id'), r.getAttribute('Target').replace(/^\/?(xl\/)?/, 'xl/')]));
   const S = tag(xml(await lire('xl/sharedStrings.xml') || '<a/>'), 'si').map(s => tag(s, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join('')), d1904 = /^(1|true)$/.test(tag(cl, 'workbookPr')[0]?.getAttribute('date1904') || '');
   const R = {};
   for (const f of tag(cl, 'sheet')) {
     const id = [...f.attributes].find(a => a.localName === 'id' && a.name !== 'sheetId')?.value, L = [];
-    for (const r of tag(xml(await lire(liens[id])), 'row')) { const l = []; let k = 0; for (const c of tag(r, 'c')) { const ref = c.getAttribute('r')?.match(/^[A-Z]+/)?.[0]; if (ref) k = [...ref].reduce((a, x) => a * 26 + x.charCodeAt(0) - 64, 0) - 1; const t = c.getAttribute('t'), val = tag(c, 'v')[0]?.textContent; l[k++] = t === 's' ? S[+val] : t === 'inlineStr' ? tag(c, 't').map(x => x.textContent).join('') : t === 'str' ? val : t === 'e' || val == null || val === '' ? '' : +val; } L[(+r.getAttribute('r') || L.length + 1) - 1] = l; }
+    for (const r of tag(xml(await lire(liens[id])), 'row')) { const l = []; let k = 0; for (const c of tag(r, 'c')) { const ref = c.getAttribute('r')?.match(/^[A-Z]+/)?.[0]; if (ref) k = [...ref].reduce((a, x) => a * 26 + x.charCodeAt(0) - 64, 0) - 1; const t = c.getAttribute('t'), val = tag(c, 'v')[0]?.textContent; l[k++] = t === 's' ? S[+val] : t === 'inlineStr' ? tag(c, 't').map(x => x.textContent).join('') : t === 'str' || t === 'd' ? val ?? '' : t === 'e' || val == null || val === '' ? '' : +val; } L[(+r.getAttribute('r') || L.length + 1) - 1] = l; }
     R[C.cle(f.getAttribute('name'))] = Array.from(L, l => Array.from(l || [], x => x ?? ''));
   }
   return { R, d1904 };
@@ -32,10 +64,20 @@ const table = (L, ...besoin) => { const i = (L || []).findIndex(l => besoin.ever
 const empreinte = t => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const c of t) { const x = c.codePointAt(0); a = Math.imul(a ^ x, 2654435761); b = Math.imul(b ^ x, 1597334677); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 export const MOIS = ['janv', 'fevr', 'mars', 'avr', 'mai', 'juin', 'juil', 'aout', 'sept', 'oct', 'nov', 'dec'];
 
+// Numbers renomme les feuilles (« Dépenses - Tableau 1 ») : on se fie au début du nom, puis aux titres des colonnes
+const feuille = (R, nom) => R[nom] || R[Object.keys(R).find(k => k.startsWith(nom))];
+const trouver = R => {
+  const T = Object.entries(R).filter(([k, L]) => !k.startsWith('mode d') && !L.slice(0, 4).some(l => l.some(c => /all things money/i.test(c)))).map(([k, L]) => [k, table(L, 'date', 'montant', 'cat'), L]), bons = T.filter(t => t[1]), n = bons.filter(t => t[0].startsWith('depenses'));
+  if (bons.length) return (n.length ? n : bons).map(t => t[1]);
+  // titres effacés : l'ordre des colonnes du modèle
+  const L = T.find(t => t[0].startsWith('depenses'))?.[2], i = L ? L.findIndex(l => jour(l[0]) && Number.isFinite(mt(l[1])) && plein(l[1]) && plein(l[3])) : -1;
+  if (i >= 0) return [{ col: k => ['date', 'montant', 'devise', 'cat', 'mag', 'note'].indexOf(k), lignes: L.slice(i).map((l, k) => ({ l, n: i + k + 1 })) }];
+  throw refus(`Je ne trouve pas les colonnes Date, Montant et Catégorie. Feuilles du fichier : ${Object.keys(R).join(', ') || 'aucune'}.`);
+};
+
 /* Prépare l'import sans rien enregistrer. Les identifiants viennent du contenu : réimporter le même fichier n'ajoute rien. */
 export const analyser = (D, { R, d1904 }, auj = C.iso()) => {
-  const E = [], M = [], err = [], neuves = new Map, vus = {}, cats = C.categories(D), dep = table(R['depenses'], 'date', 'montant', 'cat'); let deja = 0;
-  if (!dep) throw Error('modèle inconnu');
+  const E = [], M = [], err = [], neuves = new Map, vus = {}, cats = C.categories(D), deps = trouver(R); let deja = 0;
   const existe = new Set(C.liste(D, 'e').filter(e => !e.imp).map(e => [e.d, e.amt, e.cur].join('|')));
   const ajoute = (d, amt, cur, cat, shop, n) => {
     const q = C.cle(cat), c = cats.find(x => C.cle(x.n) === q); if (c?.pro) return 'remboursé par le travail, à ne pas compter';
@@ -44,15 +86,15 @@ export const analyser = (D, { R, d1904 }, auj = C.iso()) => {
     if (!c && !neuves.has(q)) neuves.set(q, { id: 'c_x' + empreinte(q), n: String(cat).trim().slice(0, 40) });
     E.push({ id, d, amt, cur, cat: c?.id || neuves.get(q).id, shop: String(shop ?? '').trim().replace(/\s+/g, ' ').slice(0, 60), n: String(n ?? '').trim().slice(0, 120) }); return '';
   };
-  const c = Object.fromEntries(['date', 'montant', 'devise', 'cat', 'mag', 'note'].map(k => [k, dep.col(k)]));
+  for (const dep of deps) { const c = Object.fromEntries(['date', 'montant', 'devise', 'cat', 'mag', 'note'].map(k => [k, dep.col(k)]));
   for (const { l, n } of dep.lignes) {
     const g = k => c[k] < 0 ? '' : l[c[k]] ?? ''; if (![g('date'), g('montant'), g('mag'), g('note'), g('cat')].some(plein)) continue;
     const d = jour(g('date'), d1904), a = mt(g('montant')), cur = devise(g('devise')), pb = !d ? 'date illisible' : d > auj ? 'date dans le futur' : d < '2024-03-02' ? 'date trop ancienne' : !Number.isFinite(a) || !a || Math.abs(a) > 1e12 ? 'montant illisible' : !cur ? 'devise inconnue' : !plein(g('cat')) ? 'catégorie manquante' : ajoute(d, Math.round(a * 100) / 100, cur, g('cat'), g('mag'), g('note')); if (pb) err.push(`Dépenses, ligne ${n} : ${pb}`);
-  }
-  const fx = table(R['charges fixes'], 'cat', 'janv'), an = +String((R['charges fixes'] || []).flat().find(x => /année/i.test(x)) || '').match(/\d{4}/)?.[0] || 2026;
+  } }
+  const FX = feuille(R, 'charges fixes'), fx = table(FX, 'cat', 'janv'), an = +String((FX || []).flat().find(x => /année/i.test(x)) || '').match(/\d{4}/)?.[0] || 2026;
   if (fx) for (const { l, n } of fx.lignes) { const cat = l[fx.col('cat')]; if (!plein(cat)) continue; const cur = devise(l[fx.col('devise')]); MOIS.forEach((m, i) => { const v = l[fx.col(m)]; if (!plein(v)) return; const a = mt(v), d = `${an}-${String(i + 1).padStart(2, '0')}-05`, pb = !cur ? 'devise inconnue' : !Number.isFinite(a) ? 'montant illisible' : !a ? '' : d > auj ? 'mois pas encore commencé' : ajoute(d, Math.round(a * 100) / 100, cur, cat, '', ''); if (pb) err.push(`Charges fixes, ligne ${n}, ${m} : ${pb}`); }); }
   // mois de paie : ceux du fichier, puis de quoi couvrir la dépense la plus ancienne
-  const avant = C.mois(D), proche = d => [...avant, ...M].find(m => Math.abs(new Date(m.de) - new Date(d)) < 12 * 864e5), pm = table(R['mois'], 'date');
+  const avant = C.mois(D), proche = d => [...avant, ...M].find(m => Math.abs(new Date(m.de) - new Date(d)) < 12 * 864e5), pm = table(feuille(R, 'mois'), 'date');
   const premiere = E.reduce((a, e) => e.d < a ? e.d : a, '9999');
   if (pm) for (const { l, n } of pm.lignes) { const v = l[pm.col('date')]; if (!plein(v)) continue; const d = jour(v, d1904), rv = l[pm.col('rev')], a = plein(rv) ? mt(rv) : 0, cur = devise(l[pm.col('devise')]); if (!d || d > auj || d < '2024-03-02' || !Number.isFinite(a) || !cur) { err.push(`Mois, ligne ${n} : date, montant ou devise illisible`); continue; } if (proche(d)) { if (a) err.push(`Mois, ligne ${n} : ce mois existe déjà dans l’app, revenu non repris`); continue; } M.push({ id: 'm_x' + empreinte(d), de: d, rev: a, cur }); }
   if (!E.length && !M.some(m => m.rev)) M.length = 0;
