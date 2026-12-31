@@ -14,7 +14,7 @@ const jour = s => jourD(s).toLocaleDateString('fr-FR', { day: 'numeric', month: 
 const moisC = s => jourD(s).toLocaleDateString('fr-FR', { month: 'short' });
 const champ = v => v == null || Number.isNaN(v) ? '' : String(C.arrondi(v * 100, 'MUR') / 100).replace('.', ',');
 
-let vue = 'mois', vm = null, sv = null, pDe = '', pA = '', catG = '', par = 'cat', W = null, F = null, filtre = {}, retourDe = 'mois', auClose = null;
+let vue = 'mois', vm = null, sv = null, pDe = '', pA = '', catG = '', toutE = false, par = 'cat', W = null, F = null, filtre = {}, retourDe = 'mois', auClose = null;
 const base = () => D.r_0?.base || 'MUR', R = T.actuels;
 const M = () => C.mois(D), tousM = () => [...M(), C.moisPrevu(D)].filter(Boolean), moisVu = () => tousM().find(x => x.id === vm) || M().at(-1);
 const b = (a, c, r) => f(C.conv(a, c, base(), r || R()), base());
@@ -102,8 +102,10 @@ const V = {
     return tete('Mes stats') + `<div class="two">${ch('Du mois', `<select id="pDe">${opts(L.map((m, j) => [m.id, jourA(m.de)]), L[i0].id)}</select>`)}${ch('Au mois', `<select id="pA">${opts(L.map((m, j) => [m.id, j === n ? 'aujourd’hui' : jourA(C.veille(L[j + 1].de))]), L[i].id)}</select>`)}</div>
     <h2>${seul ? 'Paie du ' + jour(L[i].de) : `${P.length} mois, du ${jour(L[i0].de)}`}${i === n ? ' à aujourd’hui' : ` au ${jour(C.veille(L[i + 1].de))}`}</h2>
     <div class="tri" style="grid-template-columns:1fr 1fr;gap:16px 8px"><div><small>Revenus</small><b>${B(rev)}</b></div><div><small>Dépensé</small><b>${B(dep)}</b></div><div><small>Épargné</small><b>${B(tot('mis'))}</b></div><div><small>Pas dépensé</small><b>${B(sauve)}${rev ? ` (${Math.round(sauve / rev * 100)} %)` : ''}</b></div></div>
-    <h2>Dépensé et épargné</h2>${barres(L, G, k, [['Dépensé', A.map(a => a.depense), 'g1'], ['Épargné', A.map(a => a.mis), 'g2']])}
-    ${cg ? `<h2>Évolution d’une catégorie</h2><select id="catG" aria-label="Catégorie à suivre">${optCat(C1, cg)}</select><div style="margin-top:10px">${barres(L, G, k, [[nomCat(cg), vc, 'g1']], `En moyenne ${B(C.somme(vc) / vc.length)} par mois`)}</div>` : ''}
+    <h2>Qu’est-ce qui a changé ?</h2>${ecarts(L, i0, i, cats)}
+    <h2>Où va mon revenu ?</h2>${revenu(L, G, k, A)}
+    ${courbe(L, G, sv)}
+    ${cg ? `<h2>Évolution d’une catégorie</h2><select id="catG" aria-label="Catégorie à suivre">${optCat(C1, cg)}</select><div style="margin-top:10px">${barres(L, G, k, nomCat(cg), vc, `En moyenne ${B(C.somme(vc) / vc.length)} par mois`)}</div>` : ''}
     <h2>Où part mon argent</h2>${seg('par', [['cat', 'Catégories'], ['shop', 'Magasins']], par, 'margin:0 0 10px')}
     <div class="card" style="padding:6px 16px 14px">${top.map(([k, v]) => par === 'cat' && D[k]?.f ? rang(nomCat(k), v, large(v), `data-fam="${k}" aria-expanded="${ouvertes.has(k)}"`) + (ouvertes.has(k) ? `<div class="sous">${tri(Object.fromEntries(Object.entries(cats).filter(([c]) => C.familleDe(D, c) === k))).map(([c, w]) => rang(nomCat(c), w, large(w), `data-fcat="${c}"`)).join('')}</div>` : '') : rang(par === 'cat' ? nomCat(k) : k, v, large(v), `data-f${par}="${esc(k)}"`)).join('') || `<p class="note">${par === 'cat' ? 'Aucune dépense.' : 'Aucun magasin noté.'}</p>`}${par === 'shop' && sm > .5 ? `<p class="note">Sans magasin : ${B(sm)}</p>` : ''}</div>
     ${dv.length ? `<h2>Devises utilisées</h2><div class="card" style="padding:6px 16px 14px">${dv.map(([c, v]) => rang(c, v, pc(v))).join('')}</div>` : ''}`;
@@ -154,10 +156,30 @@ const deplacer = (id, sens) => {
 // Période des stats : deux mois de paie, le mois en cours par défaut
 const periode = L => { const n = L.length - 1, x = L.findIndex(m => m.id === pDe), y = L.findIndex(m => m.id === pA), z = y < 0 ? n : y; return [Math.min(x < 0 ? z : x, z), z]; };
 const jourA = s => jourD(s).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
-// Barres mois par mois. Toucher un mois montre ses montants, qui servent aussi de légende.
-const barres = (L, G, k, S, note = '') => {
-  const mx = Math.max(1, ...S.flatMap(s => s[1])), B = v => f(v, base()), fin = m => { const s = L[L.findIndex(x => x.id === m.id) + 1]; return s ? 'au ' + jour(C.veille(s.de)) : 'à aujourd’hui'; };
-  return `<div class="card" style="padding:16px"><small>${jour(G[k].de)} ${fin(G[k])}</small><div class="leg">${S.map(([n, v, c]) => `<span><i class="${c}"></i>${esc(n)} <b>${B(v[k])}</b></span>`).join('')}</div><div class="mois">${G.map((m, j) => `<button data-sv="${m.id}" aria-pressed="${j === k}" aria-label="Du ${jour(m.de)} ${fin(m)} : ${S.map(([n, v]) => `${esc(n)} ${B(v[j])}`).join(', ')}"><span>${S.map(([, v, c]) => `<i class="${c}" style="height:${Math.max(0, v[j] / mx * 100)}%"></i>`).join('')}</span>${moisC(m.de)}</button>`).join('')}</div>${note ? `<small>${note}</small>` : ''}</div>`;
+// Graphiques mois par mois. Toucher un mois montre ses montants, qui servent aussi de légende.
+const finM = (L, m) => { const s = L[L.findIndex(x => x.id === m.id) + 1]; return s ? 'au ' + jour(C.veille(s.de)) : 'à aujourd’hui'; };
+const graph = (L, G, k, leg, col, lu, note = '', cl = '', fond = '') => `<div class="card" style="padding:16px"><small>${jour(G[k].de)} ${finM(L, G[k])}</small><div class="leg">${leg.map(([n, v, c]) => `<span><i class="${c}"></i>${esc(n)} <b>${v}</b></span>`).join('')}</div><div class="mois ${cl}" style="grid-template-columns:repeat(${G.length},minmax(42px,1fr))">${fond}${G.map((m, j) => `<button data-sv="${m.id}" style="grid-area:1/${j + 1}" aria-pressed="${j === k}" aria-label="Du ${jour(m.de)} ${finM(L, m)} : ${esc(lu(j))}"><span>${col(j)}</span>${moisC(m.de)}</button>`).join('')}</div>${note ? `<small>${note}</small>` : ''}</div>`;
+const barres = (L, G, k, nom, v, note) => { const mx = Math.max(1, ...v), B = x => f(x, base()); return graph(L, G, k, [[nom, B(v[k]), 'g1']], j => `<i class="g1" style="height:${Math.max(0, v[j] / mx * 100)}%"></i>`, j => `${nom} ${B(v[j])}`, note); };
+// Une barre par mois = tout le revenu, partagé en épargné, dépensé et restant
+const revenu = (L, G, k, A) => {
+  const B = x => f(x, base()), P = A.map((a, j) => { const fini = G[j].id !== L.at(-1).id, rev = fini ? a.encaisse : a.revenus, reste = rev - a.depense - a.mis, tout = Math.max(0, a.depense) + Math.max(0, a.mis) + Math.max(0, reste); return { rev, reste, d: a.depense, e: a.mis, p: x => rev > 0 && tout ? Math.max(0, x) / tout * 100 : 0 }; }), x = P[k], pc = v => x.rev > 0 ? ` (${Math.round(v / x.rev * 100)} %)` : '';
+  return graph(L, G, k, [['Épargné', B(x.e) + pc(x.e), 'g2'], ['Dépensé', B(x.d) + pc(x.d), 'g1'], [x.reste < -.5 ? 'Dépassé de' : 'Restant', B(Math.abs(x.reste)) + (x.reste < -.5 ? '' : pc(x.reste)), 'p']], j => P[j].rev > 0 ? [['p', P[j].reste], ['g1', P[j].d], ['g2', P[j].e]].filter(y => P[j].p(y[1]) > .4).map(([c, v]) => `<i class="${c}" style="height:${P[j].p(v)}%"></i>`).join('') : '', j => P[j].rev > 0 ? `épargné ${B(P[j].e)}, dépensé ${B(P[j].d)}, ${P[j].reste < 0 ? 'dépassé de' : 'restant'} ${B(Math.abs(P[j].reste))}` : 'revenu non noté', x.rev > 0 ? `Revenu du mois : ${B(x.rev)}` : 'Aucun revenu noté pour ce mois.', 'pile');
+};
+// Total de tous les comptes à la fin de chaque mois
+const courbe = (L, G, sel) => {
+  const T = C.totaux(D, base(), R(), L), g = G.filter(m => T[L.indexOf(m)]), V = g.map(m => T[L.indexOf(m)]), n = g.length, B = x => f(x, base()); if (!n) return '';
+  const q = g.findIndex(m => m.id === sel), k = q < 0 ? n - 1 : q, lo = Math.min(...V.map(x => x.v)), hi = Math.max(...V.map(x => x.v)), y = v => hi - lo > .5 ? 10 + (v - lo) / (hi - lo) * 80 : 50, pt = j => `${(j + .5) / n * 100},${100 - y(V[j].v)}`, e = V.some(x => x.est), dif = V[n - 1].v - V[0].v;
+  const fond = n > 1 ? `<svg class="tr" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${V.slice(1).map((x, j) => `<polyline points="${pt(j)} ${pt(j + 1)}"${V[j].est ? ' stroke-dasharray="4 4"' : ''}/>`).join('')}</svg>` : '';
+  return `<h2>Total de mes comptes</h2>` + graph(L, g, k, [[V[k].est ? 'Total estimé' : 'Total', B(V[k].v), 'g1']], j => `<i class="pt" style="bottom:${y(V[j].v)}%"></i>`, j => `${V[j].est ? 'environ ' : ''}${B(V[j].v)}`, `${n > 1 ? `${dif < 0 ? '−' : '+'}${B(Math.abs(dif))} depuis le mois du ${jour(g[0].de).replace(/\.$/, "")}.` : ''}${e ? ' En pointillé : estimé d’après tes revenus et tes dépenses.' : ''}${n < G.length ? ' Pour remonter plus loin, il manque des revenus.' : ''}`, 'lig', fond);
+};
+// Ce qui a changé : chaque catégorie, par mois, face à la moyenne des mois d'avant
+const ecarts = (L, i0, i, cats) => {
+  const B = v => f(v, base()), nb = i - i0 + 1, av = L.slice(Math.max(0, i0 - 12), i0).map(m => C.bilan(D, m, base(), L)).filter(a => Object.keys(a.cats).length), moy = {};
+  if (!av.length) return '<p class="note">Il faut au moins un mois d’avant avec des dépenses pour comparer.</p>';
+  for (const a of av) for (const c in a.cats) moy[c] = (moy[c] || 0) + a.cats[c] / av.length;
+  const T = [...new Set([...Object.keys(cats), ...Object.keys(moy)])].map(c => ({ c, v: (cats[c] || 0) / nb, m: moy[c] || 0 })).map(x => ({ ...x, d: x.v - x.m })).filter(x => Math.abs(x.d) >= .5), tot = C.somme(T.map(x => x.d)), sg = d => `${d < 0 ? '−' : '+'}${B(Math.abs(d))}`;
+  const l = (toutE ? T : [...T].sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 6)).sort((x, y) => y.d - x.d);
+  return `<p class="note" style="margin:0 0 10px">${nb > 1 ? 'Par mois, comparé' : 'Comparé'} à ta moyenne ${av.length > 1 ? `des ${av.length} mois d’avant` : 'du mois d’avant'}.${i === L.length - 1 ? ' Ton mois en cours n’est pas fini : les baisses peuvent encore bouger.' : ''}</p>${T.length ? `<ul class="card">${l.map(x => `<li><button class="l" data-fcat="${x.c}"><span><b>${esc(nomCat(x.c))}</b><small>${B(x.v)}, moyenne ${B(x.m)}</small></span><span class="r ${x.d > 0 ? 'non' : 'bien'}"><b>${sg(x.d)}</b></span></button></li>`).join('')}<li class="l"><span><b>En tout</b></span><span class="r"><b>${sg(tot)}</b></span></li></ul>${T.length > 6 ? `<div class="fin" style="margin-top:10px"><button class="wide" data-a="toutE">${toutE ? 'Voir moins' : 'Voir toutes les catégories'}</button></div>` : ''}` : '<p>Rien n’a changé.</p>'}`;
 };
 // Une ligne de budget
 const rangCat = (c, a) => {
@@ -370,6 +392,7 @@ const fichier = async (nom, contenu, type) => { const x = new File([contenu], no
 
 let plie = false; try { plie = localStorage.getItem('atm-plie') === '1'; } catch {}
 const actions = {
+  toutE() { toutE = !toutE; dessiner(); },
   plier() { plie = !plie; try { localStorage.setItem('atm-plie', plie ? '1' : ''); } catch {} dessiner(); document.querySelector('.pli')?.focus({ preventScroll: true }); },
   annuler() { const g = annuler; finToast(); g?.(); },
   sans() { initialiser(); dessiner(); }, inscrire: () => ouvrir('connexion', { neuf: true, email: F?.email || '', mdp: '' }), connecter: () => ouvrir('connexion', { email: F?.email || Y.S?.e || '', mdp: '' }),

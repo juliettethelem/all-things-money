@@ -118,6 +118,22 @@ export const comptePour = (D, cur) => { const j = compteDaily(D), A = [j, ...com
 export const sorties = (D, id, m, M = mois(D)) => { const a = D[id], ici = x => x.d >= a.d && moisDe(M, x.d)?.id === m.id;
   return somme(liste(D, 'e').filter(e => e.acc === id && e.by === 'moi' && !e.hs && ici(e)).map(e => e.deb ?? conv(e.amt, e.cur, a.cur, e.r))) + somme(liste(D, 'v').filter(v => v.de === id && !v.hs && ici(v)).map(v => v.out)); };
 
+/* Total des comptes à la fin de chaque mois : on part du total d'aujourd'hui et on remonte, en défaisant ce qui est entré et sorti.
+   est : avant la date des soldes saisis, c'est une estimation. On s'arrête (null) devant un mois sans revenu noté : le calcul serait faux. */
+export const totaux = (D, vers, r, M = mois(D)) => {
+  const A = comptes(D), flux = M.map(() => 0), rang = Object.fromEntries(M.map((m, i) => [m.id, i])), quand = d => rang[moisDe(M, d)?.id], ok = x => !D[x.acc]?.off;
+  const plus = (i, x, s) => { if (i !== undefined && ok(x)) flux[i] += s * (x.deb !== undefined && D[x.acc] ? conv(x.deb, D[x.acc].cur, vers, x.r) : conv(x.amt, x.cur, vers, x.r)); };
+  for (const i of liste(D, 'i')) if (!i.att && !i.rep) plus(rang[i.m], i, 1);
+  for (const e of liste(D, 'e')) if (e.by === 'moi') plus(quand(e.d), e, -1);
+  for (const s of liste(D, 's')) plus(quand(s.d), s, s.dir === 'in' ? 1 : -1);
+  const depuis = A.filter(a => a.start).map(a => a.d).sort().at(-1) || '', T = M.map(() => null); let t = somme(A.map(a => conv(solde(D, a.id), a.cur, vers, r)));
+  for (let i = M.length - 1; i >= 0; i--) {
+    const est = i < M.length - 1 && veille(M[i + 1].de) < depuis; T[i] = { v: t, est }; t -= flux[i];
+    if (i && veille(M[i].de) < depuis && !revenusDe(D, M[i]).some(x => !x.att && !x.rep)) break;
+  }
+  return T;
+};
+
 /* Qui doit quoi : une ligne par groupe et personne, avec un solde par devise.
    Positif = on me doit. Garder chaque devise évite qu'une dette remboursée réapparaisse quand les taux bougent. */
 export const TRAVAIL = 'Travail';
