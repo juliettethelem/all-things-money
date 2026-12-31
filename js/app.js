@@ -31,7 +31,7 @@ const optCpt = v => opts(C.comptes(D, true).filter(a => !a.off || a.id === v).ma
 const seg = (k, l, v, st = '') => `<div class="seg" style="${st}">${l.map(([i, n]) => `<button type="button" data-${k}="${i}" aria-pressed="${i === String(v)}">${n}</button>`).join('')}</div>`;
 const tete = (t, ret) => `<header>${ret ? `<button class="ic" data-go="${ret}" aria-label="Retour">${ic('ret')}</button>` : ''}<h1 class="tt">${t}</h1></header>`;
 const logo = n => `<h1 class="logo">ALL THINGS <b>${n}</b></h1>`;
-const ligne = e => { const g = D[e.grp]; return `<li><button class="l" data-exp="${e.id}"><span><b>${esc(e.shop || e.n || nomCat(e.cat))}</b><small>${jour(e.d)}, ${esc(nomCat(e.cat))}${e.shop && e.n ? ', ' + esc(e.n) : ''}${e.parts && g ? ', ' + esc(g.n) : ''}${e.by !== 'moi' ? ', payé par ' + esc(e.by) : ''}</small></span><span class="r"><b>${fx(e.amt, e.cur)}</b>${e.parts ? `<small>Ta part ${b(e.parts.moi || 0, e.cur, e.r)}</small>` : e.cur !== base() ? `<small>${b(e.amt, e.cur, e.r)}</small>` : ''}</span></button></li>`; };
+const ligne = e => { const g = D[e.grp]; return `<li class="dl"><button class="l" data-exp="${e.id}"><span><b>${esc(e.shop || e.n || nomCat(e.cat))}</b><small>${jour(e.d)}, ${esc(nomCat(e.cat))}${e.shop && e.n ? ', ' + esc(e.n) : ''}${e.parts && g ? ', ' + esc(g.n) : ''}${e.by !== 'moi' ? ', payé par ' + esc(e.by) : ''}</small></span><span class="r"><b>${fx(e.amt, e.cur)}</b>${e.parts ? `<small>Ta part ${b(e.parts.moi || 0, e.cur, e.r)}</small>` : e.cur !== base() ? `<small>${b(e.amt, e.cur, e.r)}</small>` : ''}</span></button><button type="button" class="ic" data-del="${e.id}" aria-label="Supprimer ${esc(e.shop || e.n || nomCat(e.cat))}, ${fx(e.amt, e.cur)}">${ic('x')}</button></li>`; };
 const recent = (x, y) => x.d < y.d ? 1 : x.d > y.d ? -1 : (y.t || 0) - (x.t || 0);
 const listeE = (l, max) => l.length ? `<ul class="card">${l.sort(recent).slice(0, max).map(ligne).join('')}</ul>` : '<p class="note">Rien pour l’instant.</p>';
 const etatSync = () => { const e = Y.etat.err, n = Y.enAttente(); return !Y.S ? 'Tes données sont seulement sur cet appareil.' : e === 'sortie' ? 'La connexion a expiré : reconnecte-toi. Rien ne sera perdu.' : e === 'refus' ? 'Le compte n’a pas encore accès à son espace : il faut ajouter la règle dans Firebase. Tes données restent sur cet appareil.' : e === 'quota' ? 'Limite gratuite du jour atteinte. La synchro reprendra demain.' : e === 'réseau' ? `Hors connexion. ${n ? 'Tes changements partiront dès que possible.' : ''}` : e ? `La synchro ne répond pas (${esc(e)}). Nouvel essai automatique.` : Y.etat.le ? `Synchronisé à ${new Date(Y.etat.le).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.` : 'Synchro en cours…'; };
@@ -351,6 +351,7 @@ document.addEventListener('click', ev => {
   if (d.mode) { F.mode = d.mode; return montrer(); }
   if (d.shop) { F.shop = d.shop; deviner(); return montrer(); }
   if (d.cat) return ouvrir('cat', { cat: d.cat }); if (d.depc) return ouvrir('exp', nouvelle(d.depc, true)); if (d.exp) return modifier(d.exp);
+  if (d.del) { if (D[d.del]) { if ($('dlg').open) fermer(); oterAvec(d.del, 'Dépense supprimée'); dessiner(); } return; }
   if (d.rev) { const i = D[d.rev]; return ouvrir('rev', { ...i, id: d.rev, amt: champ(i.amt), rc: !i.att, cr: !i.hs }); }
   if (d.recu) { const i = brut(d.recu); N.poser(d.recu, { ...i, att: undefined, hs: undefined, r: T.nets(R()) }); dessiner(); montrer(); return toast(`Ajouté au solde de ${D[i.acc]?.n || 'ton compte'}`); }
   if (d.cpt && vue === 'comptes' && M().length && !('edit' in d)) return ouvrir('mvt', { id: d.cpt });
@@ -389,7 +390,7 @@ document.addEventListener('change', async ev => {
   if (d.off) { t.checked ? delete F.off[d.off] : F.off[d.off] = 1; return calculer(); }
   if (d.k === 'shop') { const c = F.cat; deviner(); if (F.cat !== c) { $('d-cat').value = F.cat; if (pro() || D[c]?.pro) montrer(); } return; }
   if (d.k === 'cat') F.tc = true; if (d.k && t.type === 'checkbox') F[d.k] = t.checked; if (d.k === 'grp') { F.by = 'moi'; F.off = {}; F.q = {}; F.x = {}; F.x0 = {}; } if (W === 'exp' && ['acc', 'cur'].includes(d.k)) F.deb = ''; if (d.k === 'gq' && !quiE().includes(F.by)) F.by = 'moi';
-  if (t.tagName === 'SELECT' || ['sh', 'gq', 'rc'].includes(d.k)) { montrer(); $(t.id)?.focus(); }
+  if (t.tagName === 'SELECT' || ['sh', 'gq', 'rc'].includes(d.k)) { montrer(); if (!matchMedia('(pointer:coarse)').matches) $(t.id)?.focus(); } // au doigt, redonner le focus rouvrirait la liste
 });
 document.addEventListener('submit', ev => { ev.preventDefault(); if (ev.target.id === 'fAdd') { ajouterFam($('fNew').value); return dessiner(); } if (ev.target.id === 'cAdd') { ajouterCat($('cNew').value); return dessiner(); } if (OK[W] && !OK[W]()) { fermer(); dessiner(); } });
 $('dlg').addEventListener('close', () => { W = F = null; const g = auClose; auClose = null; g?.(); });

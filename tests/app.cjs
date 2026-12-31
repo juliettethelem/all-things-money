@@ -53,7 +53,8 @@ const SORTIE = process.env.CAPTURES;
   await va('stats'); await p.click('[data-par=shop]'); await photo('7-stats'); await p.click('[data-fshop="Supermarché"]'); assert.match(await t('#res'), /2 dépenses/); await p.fill('#cherche', 'paulo'); assert.match(await t('#res'), /0 dépense/); await p.goBack(); assert.equal(await t('.tt'), 'Mes stats');
   await va('stats'); await p.click('[data-par=cat]');
   // suppression annulable
-  await va('mois'); await p.click('[data-exp] >> nth=0'); await p.click('[data-sup]'); await p.click('[data-a=annuler]'); assert.equal(Object.values(await D()).filter(x => x.by).length, 9);
+  await va('mois'); { const a = await D(); await p.click('[data-del] >> nth=0'); assert.equal(await p.locator('#dlg').isVisible(), false); assert.equal(Object.keys(await D()).length, Object.keys(a).length - 1); await p.locator('[data-exp]').first().scrollIntoViewIfNeeded(); await photo('6c-croix'); await p.click('[data-a=annuler]'); assert.deepEqual(await D(), a); await large('croix'); }
+  await p.click('[data-exp] >> nth=0'); await p.click('[data-sup]'); await p.click('[data-a=annuler]'); assert.equal(Object.values(await D()).filter(x => x.by).length, 9);
   // renommer un magasin en un autre les réunit ; catégories
   await p.click('[data-go=reglages]'); await photo('8-reglages'); await p.click('[data-go=magasins]'); await p.fill('[data-mg="Chez Paulo"]', 'supermarché'); await p.locator('.tt').click(); await p.waitForTimeout(50); assert.equal(await p.locator('[data-mg]').count(), 1);
   await p.goBack(); await p.click('[data-go=categories]'); await p.click('[data-sug=Voyages]'); await p.click('[data-cx=c_sport]'); await p.waitForTimeout(50); d = await D(); assert.ok(!d.c_sport && Object.values(d).some(x => x.n === 'Voyages'));
